@@ -11,7 +11,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" type="text/css" href="../stylesheet.css" />
   <link rel="canonical" href="https://yufeng98.github.io/blogs/">
 
@@ -52,13 +52,13 @@
       <ul class="post-list">
         <li>
           <time class="post-date" datetime="2026-12-14">2026/12</time>
-          <a class="post-title" href="sparse-attention/en/">When Does Sparse Attention Pay Off?</a><span class="post-tag">AI systems</span>
-          <p class="post-summary">Skipping most tokens can still leave a GPU reading nearly every page. Follow one query through token selection and memory access to see where the savings go.</p>
+          <a class="post-title" href="sparse-attention/en/">Sparse and Linear Attention in Long-Context Models</a><span class="post-tag">AI systems</span>
+          <p class="post-summary">DeepSeek’s sparse attention selects a subset of past tokens. Kimi Delta Attention updates a fixed-size state. How do these designs affect computation and KV storage?</p>
         </li>
         <li>
           <time class="post-date" datetime="2026-12-14">2026/12</time>
-          <a class="post-title" href="kv-cache-storage-hierarchy/en/">KV Cache Storage Hierarchies</a><span class="post-tag">AI systems</span>
-          <p class="post-summary">When does reading a cached prompt take longer than recomputing it? Trace a 32K-token prefix through GPU memory, host DRAM, and SSDs, then vary the bandwidth to find the break-even point.</p>
+          <a class="post-title" href="kv-cache-storage-hierarchy/en/">Where Does the KV Cache Live?</a><span class="post-tag">AI systems</span>
+          <p class="post-summary">How DeepSeek, Meta, AWS and MiniMax place KV data across SRAM, GPU memory, host memory and SSDs, and how read deadlines affect inference latency.</p>
         </li>
         <li>
           <span class="post-date">2026/09</span>

@@ -1,258 +1,85 @@
-/* The article, captions and figure controls share the site's type and colours. */
-.attention {
-  --teal: #08786d;
-  line-height: 1.7;
-}
-
-.attention .post-contents {
-  font-size: 1rem;
-  margin: 1.5rem 0;
-}
-
-.attention .equations {
+.strips > div {
   display: grid;
-  gap: .4em;
-  font: 1.04em/1.65 Georgia, serif;
-  text-align: center;
-}
-
-.attention figure {
-  margin: 1.65rem 0;
-  padding: 1rem 0;
-  border-block: 1px solid var(--chip-border);
-  font-size: 1rem;
-  line-height: 1.45;
-  font-variant-numeric: tabular-nums;
-  break-inside: avoid;
-}
-
-.attention figure img {
-  display: block;
-  width: min(100%, 31rem);
-  height: auto;
-  margin-inline: auto;
-}
-
-.attention figcaption {
-  color: var(--muted);
-  margin-top: .85rem;
-  font-size: .94rem;
-}
-
-.attention figcaption b {
-  color: var(--ink);
-}
-
-.attention output {
-  display: block;
-  padding: .6rem .8rem;
-  margin-top: .85rem;
-  background: var(--venue-bg);
-  color: var(--link-hover);
-  font-weight: 600;
-}
-
-.attention input {
-  accent-color: var(--link);
-  cursor: pointer;
-}
-
-.attention fieldset {
-  border: 0;
-  padding: 0;
-  margin: 0 0 .65rem;
-  min-width: 0;
-}
-
-.attention legend,
-.attention .overlap-control label {
-  padding: 0;
-  font-weight: 600;
-}
-
-.attention fieldset label {
-  display: inline-flex;
+  grid-template-columns: 6.7em 1fr;
   align-items: center;
-  gap: .35em;
-  margin-inline-end: .9em;
-  min-height: 2.5rem;
-  cursor: pointer;
+  margin: .6rem 0;
 }
 
-.attention fieldset input {
-  margin: 0;
-}
+.strips b { font-weight: 600; }
 
-/* Original softmax probabilities remain fixed when the mask changes. */
-.attention .axis-title,
-.attention .key-axis {
-  text-align: center;
-  font-size: .9rem;
-  color: var(--muted);
-}
-
-.attention .weights {
-  counter-reset: key-number;
+.cells {
+  --n: 16;
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  align-items: end;
-  margin: .4rem 0 .2rem;
-  font-size: clamp(.83rem, 3.5vw, 1rem);
+  grid-template-columns: repeat(var(--n), 1fr);
+  height: 1.5rem;
+  background: linear-gradient(to right, #dfe6ed calc(100% - 2px), transparent 0) 0 0 / calc(100% / var(--n)) 100%;
+}
+
+.cells i { background: var(--link); border-right: 2px solid white; }
+.cells.pooled { --n: 4; }
+.pooled i { background: var(--teal); }
+
+.layers {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: .3rem;
   text-align: center;
 }
 
-.attention .weights span {
-  counter-increment: key-number;
+.layers > div {
+  display: grid;
+  grid-template-columns: 1fr 3fr;
+  gap: 2px;
+}
+
+.layers b,
+.layers span {
+  padding: .45em 0;
+  color: var(--ink-2);
+  background: #e1e8ef;
+}
+
+.layers b { background: var(--teal); color: white; }
+.layers > div:first-child b { background: var(--link); }
+
+.key {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  color: var(--muted);
-}
-
-.attention .weights span::before {
-  content: "";
-  order: 1;
-  width: min(72%, 3.25rem);
-  height: calc(var(--p) * .22rem);
-  margin-top: .2rem;
-  border: 1px dashed #798c9c;
-  border-bottom: 0;
-  background: var(--chip-bg);
-}
-
-.attention .weights span::after {
-  content: counter(key-number);
-  order: 2;
-  width: 100%;
-  border-top: 1px solid #9da8b1;
-  padding-top: .2rem;
-}
-
-.attention .weights .selected {
-  color: var(--link);
-  font-weight: 700;
-}
-
-.attention .weights .selected::before {
-  background: currentColor;
-  border: 2px solid;
-}
-
-/* There are 512 slots on the x-axis. Each head uses one quarter of them. */
-.attention .overlap-control:not([hidden]) {
-  display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: .25rem 1rem;
-  justify-content: space-between;
-}
-
-.attention .overlap-control input {
-  width: 100%;
-  height: 2rem;
-  margin: 0;
-}
-
-.attention #count {
-  color: var(--link);
-}
-
-.attention .head-sets {
-  --shared: 12.5%;
-  margin-block: .8rem;
-}
-
-.attention .head-sets div {
-  display: grid;
-  grid-template-columns: 3.7rem 1fr;
-  align-items: center;
-  margin-block: .35rem;
+  gap: .25rem 1.15rem;
   font-size: .94rem;
+  margin: .6rem 0 1rem;
 }
 
-.attention .head-sets .union {
-  border-top: 1px solid var(--chip-border);
-  padding-top: .5rem;
-  margin-top: .5rem;
-}
-
-.attention .head-sets i {
-  position: relative;
-  height: 1rem;
-  background: var(--chip-bg);
-}
-
-.attention .head-sets i::before,
-.attention .head-sets i::after {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-}
-
-.attention .head-sets i::before {
-  left: 0;
-  width: var(--shared);
-}
-
-.attention .head-sets i::after {
-  width: calc(25% - var(--shared));
-  left: calc(var(--shared) + var(--head) * (25% - var(--shared)));
-}
-
-.attention .head-sets i::before,
-.attention .page-key span:first-child::before {
-  background: var(--link);
-}
-
-.attention .head-sets i::after,
-.attention .page-key span:last-child::before {
-  background: repeating-linear-gradient(135deg, var(--teal) 0 4px, #51a89c 4px 6px);
-}
-
-.attention .head-sets .union i::after {
-  left: var(--shared);
-  width: calc(100% - 4 * var(--shared));
-}
-
-.attention .page-key {
-  display: flex;
-  gap: .5em 1.2em;
-  justify-content: center;
-  flex-wrap: wrap;
-  color: var(--muted);
-  font-size: .9rem;
-}
-
-.attention .page-key span::before {
+.key span::before {
   content: "";
   display: inline-block;
-  width: .9em;
-  height: .9em;
+  width: .75em;
+  height: .75em;
+  background: var(--link);
   margin-right: .35em;
-  vertical-align: -.06em;
 }
 
-.attention .references {
-  padding-inline-start: 1.8rem;
-  font-size: 1rem;
-  line-height: 1.55;
+.key span:nth-child(2)::before { background: var(--teal); }
+.key span:last-child::before { background: #e1e8ef; }
+
+.signed i { position: absolute; }
+.signed::after {
+  position: absolute;
+  content: "";
+  height: 100%;
+  left: 50%;
+  border-left: 1px solid var(--ink);
 }
 
-.attention .references li {
-  margin-bottom: .5rem;
-}
-
-.attention .references li::marker {
-  content: "[" counter(list-item) "]  ";
+.axis {
+  display: flex;
+  justify-content: space-between;
   color: var(--muted);
+  font-size: .9em;
+  margin-top: .3rem;
 }
 
-.attention .references li:target {
-  background: var(--venue-bg);
-}
-
-@media print {
-  .attention figure {
-    print-color-adjust: exact;
-  }
+@media (max-width: 34rem) {
+  .layers > div { grid-template-columns: 1fr; }
+  .layers { font-size: .88rem; }
 }

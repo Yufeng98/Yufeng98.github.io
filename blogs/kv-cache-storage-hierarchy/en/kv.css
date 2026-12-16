@@ -1,224 +1,72 @@
-.kv-post {
-  --kv-blue: #1a5fb4;
-  --kv-teal: #08786d;
-  --kv-light: #e7f0fd;
-  --kv-gap: clamp(10px, 3vw, 20px);
-  line-height: 1.7;
-}
-
-.kv-post .post-contents {
-  font-size: 1rem;
-  margin: 1.5rem 0;
-}
-
-.kv-post .kv-cite {
-  font-size: .83em;
-  white-space: nowrap;
-}
-
-.kv-equation {
-  padding: .6em 0;
+.route-label { font-weight: 600; margin: 1em 0 .45em; }
+.route {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto 1fr;
+  align-items: stretch;
   text-align: center;
-  font: 600 1.02em/1.55 var(--serif);
-  text-wrap: balance;
+  gap: .4rem;
 }
 
-.kv-fig {
-  margin: 1.65rem 0;
-  padding: 1rem 0;
-  border-block: 1px solid var(--chip-border);
-  break-inside: avoid;
-  font-size: 16px;
-  line-height: 1.4;
-  font-variant-numeric: tabular-nums;
-}
-
-.kv-fig figcaption {
-  margin-top: 14px;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--muted);
-}
-
-.kv-fig figcaption b {
-  margin-right: .35em;
-  color: var(--ink);
-}
-
-/* Two request paths can point to the same immutable pages. */
-.kv-tree {
-  display: grid;
-  grid-template-columns: 46% 11% 43%;
-  align-items: center;
-  max-width: 580px;
-  margin: 0 auto;
-}
-
-.kv-tree strong {
-  display: block;
-}
-
-.kv-tree svg {
-  width: 100%;
-  height: 100%;
-}
-
-.kv-root {
-  padding: var(--kv-gap);
-  background: var(--kv-light);
-  color: #154c8b;
-  border-left: 3px solid var(--kv-blue);
-}
-
-.kv-pages {
-  height: 20px;
-  max-width: 172px;
-  margin: 9px 0;
-  background: repeating-linear-gradient(to right, var(--kv-blue) 0 calc(12.5% - 3px), transparent calc(12.5% - 3px) 12.5%);
-}
-
-.kv-leaves {
-  display: grid;
-  grid-template-rows: 1fr 1fr;
-}
-
-.kv-leaves div {
+.route span {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 8px var(--kv-gap);
-  margin: 6px 0;
-  border-left: 3px solid var(--kv-teal);
-  color: #08665e;
-  background: #e7f7f3;
+  padding: .65rem .25rem;
+  background: var(--venue-bg);
+  color: var(--link);
+  font-weight: 700;
 }
 
-/* Each column is 25 ms. Both schedules share the same time axis. */
-.kv-legend, .kv-pair {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-}
-
-.kv-legend {
-  justify-content: center;
-  gap: 6px 20px;
-  margin-bottom: 16px;
-  font-size: 15px;
-}
-
-.kv-legend span::before {
-  content: "";
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  margin-right: 6px;
-  background: var(--kv-blue);
-}
-
-.kv-legend span + span::before, .kv-timeline i {
-  background: var(--kv-teal);
-}
-
-.kv-timeline {
-  display: grid;
-  grid-template-columns: repeat(24, minmax(0, 1fr));
-  grid-template-rows: 26px 22px;
-  row-gap: 4px;
-  margin: 6px 0 16px;
-  background: var(--rule-soft);
-}
-
-.kv-timeline span {
-  grid-column: span 5;
-  text-align: center;
-  color: white;
-  line-height: 26px;
-  background: var(--kv-blue);
-  border-right: 1px solid white;
-}
-
-.kv-timeline i {
-  grid-area: 2 / var(--start) / 3 / span 1;
-  border-right: 1px solid white;
-}
-
-.kv-axis {
-  position: relative;
-  height: 1.4em;
-  margin-top: -10px;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.kv-axis span {
-  position: absolute;
-  left: calc(var(--slot) * 100% / 24);
-  transform: translateX(-50%);
-}
-
-.kv-axis span:last-child {
-  right: 0;
-  left: auto;
-  transform: none;
-}
-
-.kv-model input:not([hidden]) {
+.route small {
   display: block;
-  width: 100%;
-  margin: .35rem 0 1rem;
-  height: 28px;
-  accent-color: var(--kv-blue);
-  cursor: pointer;
+  color: var(--ink-2);
+  font-size: .91em;
+  font-weight: 400;
+  margin-top: .2em;
 }
 
-.kv-model output, .kv-pair b {
-  font-weight: 600;
+.route i { align-self: center; font-style: normal; color: var(--muted); }
+.route.local span { background: var(--seafoam); color: var(--teal); }
+.route .transient {
+  background: white;
+  color: var(--ink-2);
+  border: 1px dashed var(--muted);
 }
 
-.kv-model output {
-  color: var(--kv-blue);
+.schedule {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: .25rem;
+  text-align: center;
+  font-size: .97rem;
 }
 
-.kv-track {
-  height: 12px;
-  margin: 4px 0 12px;
-  background: var(--rule-soft);
+.schedule > * { padding: .6rem 0; }
+.schedule b { grid-column: span 2; padding-top: 0; }
+.schedule span { background: var(--chip-bg); color: var(--ink-2); }
+.schedule strong { color: white; background: var(--link); grid-column: 2; }
+.schedule strong + strong { background: var(--teal); grid-column: 3 / 5; }
+.schedule strong:last-child { background: var(--link); grid-column: 5; }
+
+.track.split { background: #d99133; }
+.track + .pair { margin-top: .35rem; }
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 1rem;
+  text-align: center;
+  padding: .8rem .2rem;
+  color: var(--ink-2);
+  background: var(--chip-bg);
 }
 
-.kv-track div {
-  height: 100%;
-  width: calc(100% * var(--ms) / 1120);
-  background: var(--color);
-}
+.metrics b { display: block; font-size: 1.14em; color: var(--teal); }
 
-.kv-model p {
-  margin: .9em 0 0;
-  font-weight: 600;
-}
-
-.kv-references {
-  margin: 0;
-  padding-left: 1.5em;
-  font-size: 16px;
-  line-height: 1.5;
-}
-
-.kv-references li {
-  margin-bottom: .65em;
-}
-
-.kv-references li:target {
-  background: var(--kv-light);
-}
-
-@media (max-width: 450px) {
-  .kv-fig {
-    font-size: 15px;
-  }
-  .kv-legend, .kv-axis {
-    font-size: 13px;
-  }
+@media (max-width: 35rem) {
+  .route { gap: .12em; font-size: .87rem; }
+  .route span { padding-inline: .12rem; }
+  .schedule { font-size: .81rem; gap: 2px; }
+  .metrics { grid-template-columns: auto; padding: .65em; gap: .4em; }
+  .metrics span { display: flex; justify-content: space-between; align-items: baseline; }
 }

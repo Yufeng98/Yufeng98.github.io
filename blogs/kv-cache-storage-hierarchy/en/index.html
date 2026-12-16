@@ -2,15 +2,16 @@
 <html lang="en">
 
 <head>
-  <title>KV Cache Storage Hierarchies | Yufeng Gu</title>
+  <title>Where Does the KV Cache Live? | Yufeng Gu</title>
   <meta charset="utf-8">
   <meta name="author" content="Yufeng Gu">
-  <meta name="description" content="When is a KV cache hit slower than recomputing a prompt? Trace a 32K-token prefix across HBM, host DRAM and SSDs, and vary the transfer bandwidth yourself.">
+  <meta name="description" content="How DeepSeek, Meta, AWS and MiniMax place KV data across SRAM, GPU memory, host memory and SSDs, and how read deadlines affect inference latency.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
   <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../../../stylesheet.css">
+  <link rel="stylesheet" href="../../technical-diagrams.css">
   <link rel="stylesheet" href="kv.css">
   <script src="latency.js" defer></script>
   <link rel="canonical" href="https://yufeng98.github.io/blogs/kv-cache-storage-hierarchy/en/">
@@ -43,127 +44,168 @@
 
   <main class="wrap">
     <article class="post-prose kv-post">
-      <h1>KV Cache Storage Hierarchies</h1>
-      <p class="post-meta"><time datetime="2026-12-14">December 14, 2026</time> · AI Systems</p>
-      <p class="page-intro">Ask a coding assistant “Who takes this lock?” and then “Who releases it?” If both prompts start with the same 32,768 tokens of source code, the second request can reuse the model’s work on the code. By the time you ask the second question, though, the server may have moved 4 GiB of cached state to an SSD.</p>
-      <p><strong>Would you read those 4 GiB or run the model again?</strong> I’ll work through a case where the answer changes simply by starting computation earlier. The model, the prompts, the cache hit rate and even the storage bandwidth stay the same.</p>
+      <h1>Where Does the KV Cache Live?</h1>
+      <p class="post-meta">Published <time datetime="2026-12-14">December 14</time> · Updated <time datetime="2026-12-16">December 16, 2026</time> · AI Systems</p>
+      <p>During text generation, a Transformer caches the keys and values of earlier tokens so it can reuse them at each step. This <strong>key–value (KV) cache</strong> can occupy gigabytes for a single request. In <a href="#budget">Amazon Ergo</a>, the 16 global attention layers alone need 4 GiB at 131,072 tokens and 32 GiB at 1,048,576 tokens when the cache uses FP8.</p>
+      <p>Moving KV data from GPU memory to SSDs frees space for more requests. The performance cost depends on <strong>when the server knows which blocks to read</strong> and <strong>when the model needs them</strong>.</p>
+      <p>When a new request shares a prefix with an earlier one, <a href="#policy">DeepSeek’s DeepInfer</a> can identify the matching blocks as soon as the request arrives. A slow read can delay the first output token. <a href="#literature">MiniMax M4</a> also reads from SSDs during decoding, when the model selects blocks for each new token. Here a late read can stall an attention layer at every step.</p>
 
       <nav class="post-contents" aria-label="On this page">
-        <a href="#prefix">Prefix sharing</a> · <a href="#budget">Storage</a> · <a href="#policy">Latency</a> · <a href="#evaluation">Bandwidth calculator</a> · <a href="#literature">Decode</a> · <a href="#references">References</a>
+        <a href="#prefix">A reusable prefix</a>
+        <a href="#policy">DeepSeek DeepInfer</a>
+        <a href="#datacenters">Meta on GB300</a>
+        <a href="#budget">AWS Trainium3SR</a>
+        <a href="#literature">MiniMax M4</a>
+        <a href="#evaluation">I/O calculator</a>
+        <a href="#measure">Reading the benchmark</a>
+        <a href="#references">References</a>
       </nav>
 
-      <h2 id="prefix">What can the two questions share?</h2>
-      <p>During <em>prefill</em>, a causal Transformer processes the prompt and produces a key and a value for each token at each attention layer. During <em>decode</em>, the query for a new token attends to those saved keys and values. Keeping them lets the model generate a reply without running every old token through the network again.</p>
-      <p>The useful property here is causality. The code appears before either question, so the question cannot affect the code’s key and value (KV) tensors. With the same model, adapter, positions and attention mask, the two requests can point to a common set of read-only pages. The moment the questions diverge, each request needs its own pages for the new tokens.</p>
+      <h2 id="prefix">When can two requests share a prefix?</h2>
+      <p>In a causal Transformer, a token’s representation depends only on that token and the tokens before it. Two prompts that begin with the same sequence of tokens therefore produce the same KV entries up to the point where they diverge, assuming the same model, adapter, positions and attention mask. The server can reuse this shared prefix and process only the new suffix. A change to the first token can invalidate the entire prefix.</p>
+      <p>It helps to distinguish three lifetimes. <strong>Active state</strong> belongs to an ongoing request. <strong>Reusable state</strong> can survive the request and save prefill work on a later turn. <strong>Staging space</strong> holds data during a transfer and can be recycled immediately after the consumer finishes with it. The same host DRAM can play any of these roles.</p>
+      <p>Even a perfect token match leaves an architectural question. Can the model actually resume at that point? A full-attention layer needs the previous KV entries, a sliding-window layer needs a short suffix, and a recurrent layer needs a snapshot of its state. The <a href="../../sparse-attention/en/#systems">Kimi K3 example</a> shows why a 2,800-token match can turn into a 2,560-token hit. DeepSeek makes a different trade.</p>
 
-      <figure class="kv-fig" id="fig-kv-paths">
-        <div class="kv-tree">
-          <div class="kv-root">
-            <strong>Shared code</strong>
-            <span>32,768 tokens</span>
-            <div class="kv-pages" aria-hidden="true"></div>
-            <span>4 GiB of KV</span>
-          </div>
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M0 50 H24 Q42 50 42 40 V35 Q42 25 60 25 H100 M24 50 Q42 50 42 60 V65 Q42 75 60 75 H100"
-                  fill="none" stroke="#67829e" stroke-width="2" vector-effect="non-scaling-stroke"/>
-          </svg>
-          <div class="kv-leaves">
-            <div><strong>Question A</strong>Who takes it?</div>
-            <div><strong>Question B</strong>Who releases it?</div>
-          </div>
+      <h2 id="policy">DeepSeek stores two kinds of history</h2>
+      <p><a href="#ref-deepinfer">DeepInfer</a> keeps the active request’s KV data in GPU high-bandwidth memory (HBM) during decode. It also writes newly generated KV entries to SSDs so later requests can reuse them. The writes serve future turns, while the current decode step reads from HBM.</p>
+      <h3>Global blocks can be reused almost anywhere</h3>
+      <p>DeepSeek V4.1 Flash shares its global KV and index keys across layers. The <a href="../../sparse-attention/en/#traffic">format and layer counts</a> work out to 890 bytes per input token across the network. A 128-token block therefore contains about 111.25 KiB of logical global payload. With a million-token prefix (2<sup>20</sup>), the payload reaches 890 MiB. These numbers exclude allocation and filesystem overhead.</p>
+      <p>DeepInfer puts the reusable blocks on a dedicated <a href="#ref-3fs">3FS</a> cluster with roughly 100 PiB of SSD capacity. Before routing the request, the DeepInfer entrypoint matches chained hashes against local cache metadata. Any prefill worker can then read the matching blocks, so a popular prefix need not funnel traffic to the one machine that first processed it.</p>
+      <figure id="fig-kv-paths">
+        <div class="plot-title">Resuming a turn in DeepInfer</div>
+        <div class="route-label">Global KV and index keys · 128-token blocks</div>
+        <div class="route">
+          <span>3FS SSDs<small>Shared history</small></span><i>→</i>
+          <span>Host DRAM<small>Transfer buffer</small></span><i>→</i>
+          <span>GPU HBM<small>Active KV</small></span>
         </div>
-        <figcaption><b>Figure 1.</b> Two prompts branch after the same code. Sharing the prefix cuts its storage from 8 GiB to 4 GiB on one worker. Each question still attends to the code.</figcaption>
+        <div class="route-label">Encoder sliding window · one snapshot</div>
+        <div class="route local">
+          <span>Host DRAM<small>Single copy</small></span><i>→</i>
+          <span>Local or remote<small>Fetch on hit</small></span><i>→</i>
+          <span>GPU HBM<small>Active window</small></span>
+        </div>
+        <figcaption><b>Figure 1.</b> Two uses of host memory in the same serving stack. The top buffer is temporary. The bottom copy can answer a future lookup. On a window miss the model reconstructs a short suffix.</figcaption>
       </figure>
+      <p>The retention periods reveal something about the workload. DeepInfer reports three days for agents and seven for chat. A three-day interval can cover a weekend for a coding agent. Chat has a longer tail of frequently revisited prefixes. In their measurements, shortening chat retention to roughly three days costs 0.5–1% in cache hit rate.</p>
 
-      <p>Here is an easy way to break the optimization. Put a fresh request ID in the first line of each prompt. Now even identical code follows different tokens, so deeper layers can assign it different KV tensors. SGLang’s RadixAttention indexes token sequences in a radix tree and follows the longest matching prefix <a class="kv-cite" href="#ref-sglang">[1]</a>. If the ID only matters for tracing, I would keep it in the request metadata.</p>
+      <h3 id="cases">The last 128 tokens are a special case</h3>
+      <p>The sliding window is small but changes at every step. Saving a window at every 128-token boundary would add a snapshot of more than a megabyte for every 111.25 KiB of global data. DeepInfer instead keeps one copy of an encoder snapshot in host memory. Its directory can locate a copy on another machine. The documented snapshot includes a 128-token window and six positions for speculative rollback.</p>
+      <div class="equations"><span>20 layers × 134 positions × 528 B</span><span>= 1,415,040 B per snapshot</span></div>
+      <p>Suppose a 10,000-token request matches all available global blocks. In the <a href="#ref-deepinfer">published lookup procedure</a>, the maximum eligible length is 10,000 − 134 = 9,866. Rounding down to a 128-token boundary gives 9,856. With a suitable encoder snapshot the server can use that hit. If the window is missing it backs up one block, to 9,728.</p>
+      <p>Why is backing up one block enough? In a stack of local layers, an exact reconstruction would need earlier context for the first replayed token, then still earlier context for that context. <a href="#ref-replay">Bounded replay</a> deliberately truncates local attention at the start of the replay segment. It regenerates the missing local state approximately while preserving the existing global KV. The decoder also replays the last window at each prefill, so its local state never needs a persistent snapshot.</p>
 
-      <h2 id="budget">Where do those 4 GiB come from?</h2>
-      <p>Suppose the model has 32 layers of full attention. Each layer uses grouped-query attention (GQA), with eight KV heads shared among the query heads <a class="kv-cite" href="#ref-gqa">[2]</a>. Each head stores 128 elements per key and another 128 per value. A BF16 element takes two bytes.</p>
-      <p class="kv-equation">2 tensors × 32 layers × 8 KV heads × 128 elements × 2 bytes<br>= 128 KiB per token</p>
-      <p>Multiplying by 32,768 tokens gives 4 GiB. This is the logical size of one copy across all devices, excluding metadata and page padding. A worker that evenly shards the eight KV heads across four GPUs stores 1 GiB on each, assuming no replication. Each GPU can transfer its own shard, but a single network interface shared by all four still has to carry all 4 GiB on a remote restore.</p>
+      <h3>Can the server hide a prefix read?</h3>
+      <p>The metadata lookup precedes routing. The bulk transfer has more freedom. A separate process fetches blocks into shared host memory, and the engine overlaps host-to-device copies with computation. If a worker needs 890 MiB and sustains 10 GiB/s end to end, the transfer alone takes about 87 ms. Doubling the SSDs buys nothing if that 10 GiB/s comes from a saturated network link.</p>
+      <p>This is the motivation for <a href="#ref-dualpath">DualPath</a>, a separate DeepSeek systems paper. Disaggregating prefill and decode can leave the storage-facing network interfaces on decode machines idle while prefill machines queue for reads. DualPath can bring some blocks into the decode machines, then forward them to prefill over the compute fabric. The detour helps when spare bandwidth on those two links outweighs the extra hop.</p>
 
-      <p>Where should those bytes live between uses?</p>
-      <p><strong>On-chip SRAM.</strong> A GPU kernel brings in tiles of keys and values, computes partial attention results and reuses the space for the next tile. FlashAttention shows how this tiling avoids writing the full matrix of attention scores to high-bandwidth memory (HBM) <a class="kv-cite" href="#ref-flash">[3]</a>. The keys and values themselves still have a use in the next decode step.</p>
-      <p><strong>GPU HBM.</strong> PagedAttention maps logical token blocks to physical blocks as a sequence grows <a class="kv-cite" href="#ref-paged">[4]</a>. This lets the allocator share the code in Figure 1 and allocate space separately for each reply. Once the last reader leaves, the server can reclaim those pages for a new request.</p>
-      <p><strong>Host DRAM and SSDs.</strong> A copy in host memory can outlive the GPU allocation. An SSD can hold a much larger collection of prefixes through long gaps between turns. On a later hit, the data may have to cross a storage network, a host buffer and a GPU interconnect. Below, effective bandwidth means the rate at which usable KV pages reach the GPU.</p>
-
-      <h2 id="policy">When is a cache hit slower?</h2>
-      <p>Let’s give the coding assistant a concrete latency budget. The following numbers are <em>illustrative assumptions</em>. Suppose a full prefill takes 600 ms to produce the first token. With the code already in HBM, the question alone takes 100 ms, including attention over the code. Equal queueing delays cancel out. Fetching the prefix can therefore spend up to <strong>500 ms</strong> on the critical path.</p>
-      <p>Allow 10 ms to locate the pages and start the transfer. At 8 GiB/s, the transfer itself takes 500 ms. A runtime that waits for the whole prefix before starting the question takes <strong>610 ms</strong> in total. The user waits 10 ms longer on a hit.</p>
-      <p>For this bulk restore, the break-even bandwidth follows directly from dividing the bytes by the time left after setup.</p>
-      <p class="kv-equation">4 GiB ÷ (0.500 s − 0.010 s) ≈ 8.16 GiB/s</p>
-      <p>Why use the difference between two prefill times? The new question still reads the old keys and values. Timing the question on its own with an empty context would miss that work and overstate the benefit of reuse.</p>
-
-      <h2 id="cases">Which bytes does the first layer need?</h2>
-      <p>Layer 1 can start as soon as its own prefix arrives. Its attention kernel has no dependency on the KV tensors for layer 32. LMCache takes advantage of this by loading the next layer on a separate CUDA stream while the current layer runs <a class="kv-cite" href="#ref-lmcache">[5]</a>.</p>
-      <p>To make the schedule easy to see, group our 32 layers into four sets of eight. Each set needs 1 GiB of KV, which takes 125 ms to fetch at 8 GiB/s. Split the 100 ms of computation evenly across the four sets. We can now run 25 ms of computation each time a group arrives.</p>
-
-      <figure class="kv-fig" id="fig-prefix-refill">
-        <div class="kv-legend" aria-hidden="true"><span>Fetch 1 GiB</span><span>Run 8 layers</span></div>
-        <div class="kv-pair"><b>Bulk restore</b><span>600 ms</span></div>
-        <div class="kv-timeline" role="img" aria-label="Four 125 millisecond reads run back to back. All four compute groups then run from 500 to 600 milliseconds.">
-          <span>1</span><span>2</span><span>3</span><span>4</span>
-          <i style="--start:21"></i><i style="--start:22"></i><i style="--start:23"></i><i style="--start:24"></i>
+      <h2 id="datacenters">Meta on GB300 turns a cache into a buffer</h2>
+      <p>On a <a href="#ref-gb300">GB300 NVL72</a> rack, aggregate GPU memory exceeds aggregate host memory. NVIDIA lists 20 TB of HBM across 72 GPUs and 17 TB of LPDDR5X across 36 Grace CPUs. Individual processes see the memory assigned to their devices, and weights and workspaces take up part of HBM.</p>
+      <p>In <a href="#ref-summit">Lianmin Zheng’s SGLang Summit talk</a>, the conventional HiCache layout has GPU KV in L1, a host prefix cache in L2 and SSDs in L3. For the GB300 setup he describes at Meta, the team removes independent L2 retention. Host DRAM stays in the path as a staging buffer between GPU memory and SSDs.</p>
+      <figure id="fig-prefix-refill">
+        <div class="plot-title">What survives after a transfer?</div>
+        <div class="route-label">HiCache with a host prefix cache</div>
+        <div class="route">
+          <span>L1 · GPU<small>Can hit</small></span><i>↔</i>
+          <span>L2 · Host<small>Can hit</small></span><i>↔</i>
+          <span>L3 · SSD<small>Can hit</small></span>
         </div>
-        <div class="kv-pair"><b>Pipelined restore</b><span>525 ms</span></div>
-        <div class="kv-timeline" role="img" aria-label="Reads run on the same schedule. Each compute group starts after its read at 125, 250, 375 or 500 milliseconds. The last finishes at 525 milliseconds.">
-          <span>1</span><span>2</span><span>3</span><span>4</span>
-          <i style="--start:6"></i><i style="--start:11"></i><i style="--start:16"></i><i style="--start:21"></i>
+        <div class="route-label">Meta’s GB300 configuration</div>
+        <div class="route">
+          <span>L1 · GPU<small>Can hit</small></span><i>↔</i>
+          <span class="transient">Host buffer<small>Recycle after I/O</small></span><i>↔</i>
+          <span>L3 · SSD<small>Can hit</small></span>
         </div>
-        <div class="kv-axis" aria-hidden="true">0
-          <span style="--slot:5">125</span><span style="--slot:10">250</span><span style="--slot:15">375</span><span style="--slot:20">500</span><span>600</span>
-        </div>
-        <figcaption><b>Figure 2.</b> Elapsed time in milliseconds after setup. Each blue block loads the next eight layers. Each green block runs them. The first three green blocks overlap later reads, saving 75 ms.</figcaption>
+        <figcaption><b>Figure 2.</b> Logical cache membership and physical data movement. The arrows indicate transfers. L1, L2 and L3 here name software cache tiers, independent of the GPU’s on-chip caches.</figcaption>
       </figure>
+      <p>The difference is observable. Evict a prefix from the GPU just after it was copied through the host. A retained host copy could answer the next request. With <a href="#ref-sglang"><code>buffer_only</code></a>, that request must find it in storage or recompute it. Host capacity now limits the transfers that can be in flight together. A smaller host tier could still be useful for a different workload if it captured enough additional hits.</p>
 
-      <p>Including setup, the pipeline finishes in <strong>535 ms</strong>. Fetching the same 4 GiB now saves 65 ms over recomputing the code. That is enough to reverse our decision.</p>
-      <p>More generally, let <em>F</em> be the time to fetch one group and <em>C</em> the time to compute it. With four equal groups, the first needs a fetch and a compute. Each subsequent group adds whichever of the two takes longer, as long as the transfers and computation can proceed independently.</p>
-      <p class="kv-equation">Pipelined time = setup + F + C + 3 × max(F, C)</p>
+      <h2 id="budget">What fits in 4 GB of Trainium3SR SRAM?</h2>
+      <p><a href="#ref-aws">Amazon</a> pairs Trainium3 for prefill with an SRAM-based Trainium3SR accelerator for decode. The much-discussed <strong>4 GB of SRAM per Trainium3SR package</strong> comes from <a href="#ref-semi">SemiAnalysis’s hardware reporting</a>. That figure describes total on-package SRAM. Weights, temporary data and KV compete for space, and the placement of a sequence across packages matters.</p>
+      <p>For a concrete example, take the <a href="#ref-ergo">Amazon Ergo configuration published by AWS Labs</a>. Each layer has eight KV heads of dimension 128. At one byte per FP8 element, keys and values together cost 2 × 8 × 128 = 2,048 bytes per layer per position. Sixteen layers have global attention. The other 48 need only the last 512 positions.</p>
+      <div class="equations"><span>KV bytes = 2,048 × [16<var>T</var> + 48 min(<var>T</var>, 512)]</span></div>
+      <p>At 131,072 tokens, the global layers account for <strong>4 GiB</strong>. All 48 windowed layers together account for <strong>48 MiB</strong>. At 1,048,576 tokens the global portion grows to 32 GiB, and the windowed portion is still 48 MiB. The 4 GiB here is 4,294,967,296 bytes of logical payload across the model for one sequence. The reported 4 GB is a hardware capacity per package. Treating them as a fit calculation would ignore sharding, precision, runtime allocations and even the unit convention.</p>
+      <p>The asymmetry explains a design choice in the <a href="#ref-semi">reported execution modes</a>. UltraSpeed runs decode on Trainium3SR. In UltraEfficient mode the global-attention work stays on HBM-based Trainium3, while the SRAM accelerator handles windowed attention and mixture-of-experts computation. Three quarters of the attention layers have a working set that stops growing after token 512.</p>
+      <p>The same report describes CXL-attached DDR5 on the decode sled. A prefill worker can push KV across the network into that pool before the SRAM accelerator finishes its current microbatch. The accelerator pulls the data when ready. An early arrival consumes DDR5 capacity and leaves the scarce SRAM free until the handoff.</p>
 
-      <figure class="kv-fig kv-model" id="evaluation">
-        <div class="kv-pair">
-          <label for="kv-rate"><b>Bandwidth per request</b></label>
-          <output for="kv-rate" id="kv-rate-value">8 GiB/s</output>
+      <h2 id="literature">MiniMax M4 reads SSDs during decode</h2>
+      <p>So far we have known the prefix before a worker starts processing the new turn. <a href="#ref-m4">MiniMax M4</a> poses a harder problem. In its MiniMax Sparse Attention 2 (MSA2) layers, the blocks needed for the next token depend on hidden states produced while generating that token. Waiting for the target layer to choose a block and <em>then</em> issuing a remote SSD read would put the round trip directly in the path of attention.</p>
+      <p><a href="#ref-mflash">MFlashKV</a> changes three things together. The model decides earlier, a selected block fits one storage page, and the runtime asks for only the pages still missing after deduplication and cache lookup.</p>
+
+      <h3>Teach the model to choose early</h3>
+      <p>For a typical offloaded layer ℓ, the indexer takes the residual from layer ℓ − 2 just after attention and before its mixture-of-experts (MoE) computation. That gives the system the rest of layer ℓ − 2 and all of layer ℓ − 1. Crucially, the early selection <em>is</em> the selection the model will use. There is no second ranking at layer ℓ to discover a last-minute miss.</p>
+      <figure id="lookahead">
+        <div class="plot-title">When can a read for layer ℓ begin?</div>
+        <div class="schedule" role="img" aria-label="During the MoE of layer L minus two the indexer selects blocks. SSD reads overlap layer L minus one. The blocks must be ready for layer L attention.">
+          <b>Layer ℓ − 2</b><b>Layer ℓ − 1</b><b>Layer ℓ</b>
+          <span>Attn</span><span>MoE</span><span>Attn</span><span>MoE</span><span>Attn</span><span>MoE</span>
+          <strong>Select</strong><strong>Fetch misses</strong><strong>Read KV</strong>
         </div>
-        <input id="kv-rate" type="range" min="4" max="32" step="0.25" value="8" aria-describedby="kv-model-caption" hidden>
-        <div class="kv-pair"><span>Recompute</span><b>600 ms</b></div>
-        <div class="kv-track" aria-hidden="true"><div style="--ms:600;--color:var(--muted)"></div></div>
-        <div class="kv-pair"><span>Bulk restore</span><b id="kv-bulk">610 ms</b></div>
-        <div class="kv-track" aria-hidden="true"><div id="kv-bulk-bar" style="--ms:610;--color:var(--kv-blue)"></div></div>
-        <div class="kv-pair"><span>Pipelined restore</span><b id="kv-pipe">535 ms</b></div>
-        <div class="kv-track" aria-hidden="true"><div id="kv-pipe-bar" style="--ms:535;--color:var(--kv-teal)"></div></div>
-        <p id="kv-verdict" aria-live="polite">Pipelining saves 65 ms over recomputing the prefix.</p>
-        <figcaption id="kv-model-caption"><b>Figure 3.</b> Time to first token, including setup for both restores. Try 16, 8 and 4 GiB/s as the number of requests sharing a 16 GiB/s link grows from one to two to four. All other costs stay fixed.</figcaption>
+        <figcaption><b>Figure 3.</b> The early residual gives the indexer and storage engine about one and a half layers together. Selection uses part of that interval, leaving roughly one layer for I/O. The widths show order only. Adapted from the schedule in <a href="#ref-mflash">MFlashKV, Figure 8 and Equations 1–2</a>.</figcaption>
       </figure>
-      <p>The crossover for the pipeline is about 7.08 GiB/s. Between that and 8.16 GiB/s, <em>how</em> the runtime loads the prefix determines <em>whether</em> it should load the prefix. Both thresholds assume a single setup cost and enough buffer space to fetch ahead. If copying pages competes with attention for HBM bandwidth, the overlap can slow down both operations.</p>
-      <p>There is a second way to cross that boundary. Increase the prompt length. A full causal prefill evaluates a quadratic number of attention scores, while the KV payload grows linearly. In the LMCache paper’s B200 experiment, loading over a 32 Gb/s network beat a fresh vLLM prefill only for inputs longer than 256K tokens. At 64 and 128 Gb/s, loading won at every length tested <a class="kv-cite" href="#ref-lmcache">[5, Fig. 15]</a>. Those are network rates in gigabits per second. Our slider uses gibibytes of usable KV per second.</p>
+      <p>The first two layers have no such head start. They index from their own inputs and keep their KV in HBM. Layers 2–5 can fetch from SSD, but their indexers overlap the first four dense layers, which offer less opportunity to hide work. Prefill has a different schedule again. It loads the matching history into HBM up front and uses the same trained selector without per-layer storage reads.</p>
+      <p>It is tempting to feed the earlier residual into an existing indexer and call it a prefetcher. The authors tried this. Using that selection directly on an unadapted checkpoint reduced RULER-32K multi-key retrieval accuracy from 81.8% to 70.2%. Continued training lets the indexer learn which blocks the target attention will need from the information available earlier. The experiment is a useful warning about applying the schedule to another checkpoint.</p>
 
-      <h2 id="datacenters">What changes when other requests arrive?</h2>
-      <p>At 16 GiB/s, a lone request finishes in 285 ms with the pipeline. If four requests for different codebases share that link equally, each gets 4 GiB/s and now needs 1,035 ms. The prefix index still reports four perfect matches. A scheduler that sends all four reads at once has just moved the queue from the GPU to the storage system.</p>
-      <p><strong>Route the request.</strong> Mooncake estimates transfer time, queueing delay and remaining prefill work when selecting a prefill worker. In a conversation-trace replay on 16 nodes with eight A800 GPUs each, its global cache-aware scheduler reduced mean time to first token by 14% relative to its local cache-aware scheduler <a class="kv-cite" href="#ref-mooncake">[6, Fig. 5]</a>. A worker with a short queue and a partial prefix hit can finish before one with a longer queue and the full prefix.</p>
-      <p><strong>Move fewer bytes.</strong> CacheGen divides a context into chunks, then adapts compression or recomputes chunks as available bandwidth changes <a class="kv-cite" href="#ref-cachegen">[7]</a>. Halving the transferred bytes at 4 GiB/s gives the same transfer time as the original payload at 8 GiB/s. In this example, the codec and any extra data conversion must add less than 65 ms to the critical path to beat recomputation. Lossy representations also need a quality check on the target task.</p>
+      <h3>Make the unit of selection a storage page</h3>
+      <p>All 128 main query heads share one stored 256-dimensional vector per token. Its first 64 channels carry the rotary component of the key. The remaining 192 channels also supply the value. In FP8, a block of 16 tokens therefore fits a page exactly.</p>
+      <div class="equations"><span>16 tokens × 256 B/token = 4,096 B</span><span>128 selected blocks × 4 KiB = 512 KiB</span></div>
+      <p>That second line is the logical selection of a single query in one layer. A hot selection can require zero SSD reads. Sink blocks at the start and local blocks near the end stay pinned. For the rest, a GPU-side planner looks in a shared HBM pool and reserves one slot per missing block. GPU kernels submit NVMe commands over RDMA and transfer completed pages from bounded staging slots into HBM. Host memory holds no independent cache of the history on this path.</p>
+      <p>What pays for the early search? Each index key has 128 coordinates. FP4 takes 64 bytes plus eight bytes of scales. A learned softmax pooling operation summarizes four neighbors, bringing the index to 18 bytes per original token per layer. At 2<sup>20</sup> tokens the index takes 18 MiB per layer in HBM, compared with 256 MiB for the complete main payload. Offloading the shared KV payload while retaining the original FP16 index would leave 256 MiB per layer in HBM for the index alone.</p>
 
-      <h2 id="literature">Can an SSD serve a live decode step?</h2>
-      <p>So far, the prefix crossed the slow link once. Suppose instead we evict the code’s KV after every generated token. At 40 tokens per second, a dense decoder streaming all 4 GiB back for each step would need <strong>160 GiB/s</strong> just for that prefix. This explains why a storage path that works for a returning user can fail badly for an active one.</p>
-      <p><a href="../../sparse-attention/en/">Sparse attention</a> changes how much the decoder reads. It also raises a scheduling question. If the model picks a few blocks just as the attention kernel needs them, even a small read can stall the GPU.</p>
-      <p id="fig-mflashkv-lookahead">MFlashKV trains an indexer to select the blocks for a layer using information available two layers earlier. The index stays in HBM, and each missing KV block maps to one 4 KiB SSD read. In the authors’ experiment holding the selected blocks fixed, delaying selection and fetching until the consuming layer increased step time by 30% at a 64K-token cache quota and 59% at an 8K quota <a class="kv-cite" href="#ref-mflashkv">[8, Fig. 15]</a>. Here, changing when the model decides what to read buys time for the storage system.</p>
+      <h3>Count unique misses across the batch</h3>
+      <p>With speculative decoding, eight queries can nominate 8 × 128 = 1,024 blocks in one layer. In a replay of 1,533 production decode traces, those nominations collapse to an average of 294–311 distinct blocks per request and step, depending on context length. Roughly two thirds are selected again at the next step. The union of the selections is what the cache planner sees.</p>
+      <p>Suppose each request selects 300 distinct blocks, of which 90% are resident. That leaves 30 page reads per request. With 32 requests sharing a rank, the storage path must deliver 960 pages, or 3.75 MiB, before the next attention operation. Try changing the hit rate or shortening the time available for reads.</p>
+      <figure id="evaluation">
+        <div class="plot-title">One layer’s SSD read budget</div>
+        <div class="control" hidden>
+          <label for="requests">Requests on one rank</label>
+          <output id="requests-label" for="requests">32</output>
+          <input id="requests" type="range" min="1" max="128" value="32">
+        </div>
+        <div class="control" hidden>
+          <label for="hits">HBM hit rate after deduplication</label>
+          <output id="hits-label" for="hits">90%</output>
+          <input id="hits" type="range" min="0" max="100" value="90">
+        </div>
+        <div class="control" hidden>
+          <label for="deadline">Time available for reads</label>
+          <output id="deadline-label" for="deadline">500 μs</output>
+          <input id="deadline" type="range" min="100" max="2000" step="50" value="500">
+        </div>
+        <div class="pair"><span>Resident blocks</span> <b id="cached">8,640</b></div>
+        <div class="track split" aria-hidden="true"><i id="cached-bar" style="width:90%"></i></div>
+        <div class="pair"><span>Missing blocks</span> <b id="missing">960</b></div>
+        <div class="metrics">
+          <span>Payload<b id="payload">3.75 MiB</b></span>
+          <span>Bandwidth<b id="bandwidth">7.86 GB/s</b></span>
+          <span>Read rate<b id="iops">1.92 M IOPS</b></span>
+        </div>
+        <figcaption><b>Figure 4.</b> A sizing exercise with 300 unique blocks per request and no sharing across requests. Blue represents HBM hits and amber represents misses. Required bandwidth is missing blocks × 4,096 bytes / available seconds. The rates apply to one rank during the fetch window. They exclude protocol overhead, writes and contention.</figcaption>
+      </figure>
+      <p>At the default settings the average rate looks manageable until we express it as 1.92 million random reads per second. Even a pool capable of that rate can miss the deadline. The layer waits for its <em>last</em> required page. If many concurrent requests miss in the same layer, enough bandwidth averaged over a whole model pass is poor protection against that burst.</p>
 
-      <h2 id="measure">What would I measure first?</h2>
-      <p>I’d replay the same questions three ways, with no prefix cache, with the prefix pinned in HBM, and with it restored from the candidate tier. The first two runs put a price on the work that a hit can save. For the third run I’d record when each layer’s pages arrive and when its attention kernel would otherwise be ready. Early pages consume space. Late pages make the user wait.</p>
-      <p>Then I’d repeat the replay at the expected arrival rate, including the writes needed to keep the cache warm. I’d track the 99th percentile of time to first token, the gaps between generated tokens and the number of requests per second that meet both latency targets. Recomputing a prefix can win for one user and still occupy a GPU that several other users need.</p>
-      <p>For the two questions about the lock, I’d start by asking how long the second request will wait in the storage queue. At 8 GiB/s, just 65 ms of extra waiting before the first read would erase the entire gain from that 32K-token hit.</p>
+      <h2 id="measure">Why did the SSD configuration serve more tokens?</h2>
+      <p>The <a href="#ref-results">MFlashKV evaluation</a> replays 429 DeepSWE sessions in closed loop with simulated speculative acceptance, 16 decode attention ranks and 32 SSDs across four nodes. Of the 114.4K input tokens in an average request, 113.8K come from previous turns. This high degree of reuse matters when interpreting the two throughput comparisons in Figure 13 and Table 3.</p>
+      <p><strong>At the same concurrency</strong> of 768 sessions, the active KV fits in HBM. The all-HBM system delivers 38.8K output tokens/s. MFlashKV delivers 38.5K, spending 1.7% of decode time waiting for reads. This comparison measures how closely the storage path approaches the resident baseline.</p>
+      <p><strong>At a median time per output token of at most 25 ms</strong>, the highest observed throughputs across the load sweep are 38.8K tokens/s for HBM, 42.9K for the DRAM variant and 53.8K for MFlashKV with SSDs. The last point runs 1,920 sessions. The extra capacity admits more concurrent work, so the GPU can process larger batches. No single SSD read has to beat an HBM load for this result to hold.</p>
+      <p>The two read deadlines call for different measurements. For prefix reuse, record the matched prefix length, the actual resume point and the time until the first block is ready. For sparse decode, record when each layer selects its blocks, issues the reads, receives the last page and consumes the data. A large gap between selection and submission points to scheduling overhead. A late final page despite prompt submission points to the storage or network path.</p>
+      <p class="companion">For the model side of the problem, see <a href="../../sparse-attention/en/">Sparse and Linear Attention in Long-Context Models</a>.</p>
 
       <h2 id="references">References</h2>
-      <ol class="kv-references">
-        <li id="ref-sglang">Lianmin Zheng et al. <a href="https://arxiv.org/abs/2312.07104">SGLang: Efficient Execution of Structured Language Model Programs</a>. NeurIPS, 2024.</li>
-        <li id="ref-gqa">Joshua Ainslie et al. <a href="https://aclanthology.org/2023.emnlp-main.298/">GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints</a>. EMNLP, 2023.</li>
-        <li id="ref-flash">Tri Dao et al. <a href="https://arxiv.org/abs/2205.14135">FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness</a>. NeurIPS, 2022.</li>
-        <li id="ref-paged">Woosuk Kwon et al. <a href="https://arxiv.org/abs/2309.06180">Efficient Memory Management for Large Language Model Serving with PagedAttention</a>. SOSP, 2023.</li>
-        <li id="ref-lmcache">Yuhan Liu et al. <a href="https://arxiv.org/abs/2510.09665">LMCache: An Efficient KV Cache Layer for Enterprise-Scale LLM Inference</a>. arXiv, 2025. See §5.2 and Figure 15.</li>
-        <li id="ref-mooncake">Ruoyu Qin et al. <a href="https://www.usenix.org/system/files/fast25-qin.pdf">Mooncake: Trading More Storage for Less Computation — A KVCache-centric Architecture for Serving LLM Chatbot</a>. FAST, 2025. See Algorithm 1 and Figure 5.</li>
-        <li id="ref-cachegen">Yuhan Liu et al. <a href="https://arxiv.org/abs/2310.07240">CacheGen: KV Cache Compression and Streaming for Fast Large Language Model Serving</a>. arXiv, 2024 revision. See §5.3.</li>
-        <li id="ref-mflashkv">Weiqi Xu et al. <a href="https://arxiv.org/abs/2612.09588">MFlashKV: LLM Model and Storage Infrastructure Co-Design for High-Performance Sparse Attention Serving</a>. arXiv, 2026. See Figures 7 and 15.</li>
+      <ol class="reading">
+        <li id="ref-deepinfer">DeepSeek-AI. <a href="https://github.com/deepseek-ai/DeepInfer/blob/main/doc/inference_deployment_qa.md#kv-cache-storage">DeepInfer deployment Q&amp;A</a>. See KV cache storage, retention, SWA state and hit-length calculation.</li>
+        <li id="ref-3fs">DeepSeek-AI. <a href="https://github.com/deepseek-ai/3FS">3FS</a>. Distributed filesystem architecture and implementation.</li>
+        <li id="ref-replay">DeepSeek-AI (2026). <a href="https://arxiv.org/html/2609.19969v1#S3.SS2">DeepSeek-V4.1-Flash</a>. See the sections on global KV, sliding windows and bounded replay.</li>
+        <li id="ref-dualpath">Wu et al. (2026). <a href="https://arxiv.org/abs/2602.21548">DualPath</a>. Balancing storage traffic between prefill and decode machines.</li>
+        <li id="ref-gb300">NVIDIA. <a href="https://www.nvidia.com/en-us/data-center/gb300-nvl72/">GB300 NVL72 specifications</a>. Rack-level CPU and GPU memory.</li>
+        <li id="ref-summit">Lianmin Zheng (2026). <a href="https://www.youtube.com/watch?v=nKNIL4pd-Zc&amp;t=996s">Production Serving at Meta with SGLang</a>, SGLang Summit, 16:36. See also the <a href="https://www.sglang.io/summit">summit agenda</a>.</li>
+        <li id="ref-sglang">SGLang. <a href="https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/mem_cache/unified_radix_cache.py">Unified radix cache implementation</a>. Look for <code>buffer_only</code> in the host memory path.</li>
+        <li id="ref-aws">Amazon (2026). <a href="https://www.aboutamazon.com/news/aws/aws-trainium3sr-ai-inference-chip">Trainium3SR announcement</a>. The prefill and decode split.</li>
+        <li id="ref-semi">SemiAnalysis (2026). <a href="https://newsletter.semianalysis.com/p/the-everything-store-now-sells-annapurna">Trainium3SR hardware analysis</a>. Reporting on SRAM per package, DDR5 staging and execution modes.</li>
+        <li id="ref-ergo">AWS Labs. <a href="https://awslabs.github.io/accelerated-compute-tutorials/ai-infra/model-recipes/ergo/#kv-cache-sizing">Amazon Ergo model recipe</a>. KV heads, attention schedule and FP8 sizing.</li>
+        <li id="ref-m4">MiniMax (2026). <a href="https://arxiv.org/html/2612.11484v1#S2.SS1">MiniMax-M4</a>. MSA2 architecture and inference implementation.</li>
+        <li id="ref-mflash">Xu et al. (2026). <a href="https://arxiv.org/html/2612.09588v1#S5">MFlashKV</a>, §§4–7. Lookahead, selection, layout and I/O. See also the <a href="https://www.minimax.io/blog/mflashkv-open">engineering post</a> and <a href="https://github.com/MiniMax-AI/MFlashKV">released code</a>.</li>
+        <li id="ref-results">Xu et al. (2026). <a href="https://arxiv.org/html/2612.09588v1#S8">MFlashKV evaluation</a>, §§8.1–8.2. Workload, system configuration, Figure 13 and Table 3.</li>
       </ol>
     </article>
   </main>
