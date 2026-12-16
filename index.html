@@ -13,34 +13,37 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
   <link rel="stylesheet" type="text/css" href="stylesheet.css" />
-  <link rel="canonical" href="yufenggu.tech">
+  <link rel="canonical" href="/">
 
   <link rel="icon" type="image/png" sizes="16x16" href="/images/UM-16x16.png">
   <link rel="icon" type="image/png" sizes="32x32" href="/images/UM-32x32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/images/UM-180x180.png">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
 </head>
 
-<body>
+<body class="home">
 
-  <header class="hero">
-    <img class="hero-img"
-         src="images/banner-noirlab-racks-1200.jpg"
-         srcset="images/banner-noirlab-racks-1200.jpg 1200w, images/banner-noirlab-racks.jpg 1920w, images/banner-noirlab-racks-2880.jpg 2880w"
-         sizes="100vw" width="1920" height="480" alt="" decoding="async" fetchpriority="high">
-    <h1>Yufeng Gu</h1>
+  <div class="hero">
+    <img class="hero-img" src="images/banner-datacenter-wide.webp" width="2172" height="724"
+         alt="A central aisle between two rows of server racks in a data center" decoding="async" fetchpriority="high">
+  </div>
+
+  <header class="home-header">
+    <div class="wrap">
+      <h1 class="site-name"><a href="/">Yufeng Gu</a></h1>
+      <button class="nav-toggle" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="home-nav" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <nav id="home-nav" class="home-nav" aria-label="Page sections">
+        <a href="#research">Research</a>
+        <a href="#news">News</a>
+        <a href="#publications">Publications</a>
+        <a target="_blank" href="files/Yufeng-Gu-CV.pdf">CV</a>
+        <a href="blogs/">Blog</a>
+        <a href="miscellaneous/">Misc</a>
+      </nav>
+    </div>
   </header>
-
-  <nav class="sections" aria-label="Page sections">
-    <ul>
-      <li><a href="#news">News</a></li>
-      <li><a href="#research">Research</a></li>
-      <li><a href="#publications">Publications</a></li>
-      <li class="off-page"><a target="_blank" href="files/Yufeng-Gu-CV.pdf">CV</a></li>
-      <li><a href="blogs/">Blogs</a></li>
-      <li><a href="miscellaneous/">Misc</a></li>
-    </ul>
-  </nav>
 
   <main class="wrap">
 
@@ -53,18 +56,27 @@
         <!-- <p>
           Before UMich, I obtained a bachelor's degree from <a href="http://www.zju.edu.cn/english/">Zhejiang University</a> in 2020. I did my Bachelor thesis project at Yale University, working with <a href="https://bmiai.ubc.ca/people/xiaoxiao-li">Prof. Xiaoxiao Li</a> and <a href="https://medicine.yale.edu/profile/james-duncan/">Prof. James Duncan</a>. In summer 2019, I worked as an undergraduate research intern in <a href="https://parsa.epfl.ch/">PARSA</a> at EPFL, advised by <a href="http://parsa.epfl.ch/~falsafi">Prof. Babak Falsafi</a>.
         </p> -->
-
-        <p class="links">
-          <a target="_blank" href="https://mailhide.io/e/MvgfweDy">Email</a> <span class="sep">&nbsp;/&nbsp;</span>
-          <a target="_blank" href="files/Yufeng-Gu-CV.pdf">CV</a> <span class="sep">&nbsp;/&nbsp;</span>
-          <a target="_blank" href="https://www.linkedin.com/in/guyufeng">Linkedin</a> <span class="sep">&nbsp;/&nbsp;</span>
-          <a href="https://scholar.google.com/citations?user=kMnZuTQAAAAJ&hl">Google Scholar</a> <span class="sep">&nbsp;/&nbsp;</span>
-          <a href="blogs/">Blogs</a>
+        <p class="mentoring">
+          <a href="https://calendar.app.google/cz4XQNm9fYDFmBDEA" target="_blank" rel="noopener">Welcome to book a research mentoring chat</a>
         </p>
       </div>
 
       <div class="intro-photo">
         <img class="photo" alt="profile photo" src="images/yufeng_BBB_2024.jpg" width="2808" height="2808" decoding="async">
+        <p class="links">
+          <a href="https://mailhide.io/e/MvgfweDy" target="_blank" rel="noopener" aria-label="Email" title="Email">
+            <i class="fa-solid fa-envelope" aria-hidden="true"></i>
+          </a>
+          <a href="https://www.linkedin.com/in/guyufeng" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn">
+            <i class="fa-brands fa-linkedin" aria-hidden="true"></i>
+          </a>
+          <a href="https://scholar.google.com/citations?user=kMnZuTQAAAAJ&amp;hl" target="_blank" rel="noopener" aria-label="Google Scholar" title="Google Scholar">
+            <i class="fa-brands fa-google-scholar" aria-hidden="true"></i>
+          </a>
+          <a href="https://github.com/Yufeng98" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub">
+            <i class="fa-brands fa-github" aria-hidden="true"></i>
+          </a>
+        </p>
       </div>
     </section>
 
@@ -74,26 +86,41 @@
         My research focuses on computer architecture and system, hardware/software co-design, AI infrastructure, resource provisioning and scheduling. I built novel architectural and system solutions for accelerating AI inference, agentic serving and scientific computing.
       </p>
       <ul class="research-topics">
-        <li><b>AI infrastructure:</b>
-          <ul>
-            <li>KV storage system for Agentic AI</li>
-            <li>PIM for LLM inference (<a href="#pub-cent">ASPLOS'25</a>)</li>
-            <li>AI datacenter architecture (<a href="#pub-aiperf">MICRO'26</a>; <a href="#pub-ai-datacenter-survey">arXiv'26</a>)</li>
-          </ul>
+        <li>
+          <details>
+            <summary>AI infrastructure</summary>
+            <div class="research-topic-content">
+              <ul>
+                <li>KV storage systems for agentic AI</li>
+                <li>Processing-in-memory for LLM inference (<a href="#pub-cent">ASPLOS'25</a>)</li>
+                <li>AI datacenter architecture (<a href="#pub-aiperf">MICRO'26</a>, <a href="#pub-ai-datacenter-survey">arXiv'26</a>)</li>
+              </ul>
+            </div>
+          </details>
         </li>
-        <li><b>Data-movement centric architecture:</b>
-          <ul>
-            <li>Processing-in-memory (<a href="#pub-cent">ASPLOS'25</a>, <a href="#pub-mve">HPCA'25</a>)</li>
-            <li>GPU fabric scheduler (<a href="#pub-gpuweaver">APSys'26</a>)</li>
-            <li>Data access acceleration (<a href="#pub-dx100">ISCA'25</a>)</li>
-          </ul>
+        <li>
+          <details>
+            <summary>Data movement–centric architecture</summary>
+            <div class="research-topic-content">
+              <ul>
+                <li>Processing-in-memory (<a href="#pub-cent">ASPLOS'25</a>, <a href="#pub-mve">HPCA'25</a>)</li>
+                <li>GPU fabric scheduling (<a href="#pub-gpuweaver">APSys'26</a>)</li>
+                <li>Data access acceleration (<a href="#pub-dx100">ISCA'25</a>)</li>
+              </ul>
+            </div>
+          </details>
         </li>
-        <li><b>Scientific computing and genome sequencing analysis:</b>
-          <ul>
-            <li>Workload characterization (<a href="#pub-pangenomicsbench">IISWC'25</a>, <a href="#pub-genomicsbench">ISPASS'21</a>)</li>
-            <li>Domain-specific accelerators (<a href="#pub-gendp-cacm">CACM'25</a>, <a href="#pub-gendp">ISCA'23</a>)</li>
-            <li>Hardware security (<a href="#pub-stoneskimming">DAC'26</a>)</li>
-          </ul>
+        <li>
+          <details>
+            <summary>Scientific computing and genome sequencing analysis</summary>
+            <div class="research-topic-content">
+              <ul>
+                <li>Workload characterization (<a href="https://www.csl.cornell.edu/~cbatten/pdfs/kaplan-panobench-iiswc2025.pdf">IISWC'25</a>, <a href="https://genomicsbench.eecs.umich.edu/">ISPASS'21</a>)</li>
+                <li>Domain-specific accelerators (<a href="#pub-gendp-cacm">CACM'25</a>, <a href="#pub-gendp">ISCA'23</a>)</li>
+                <li>Hardware security (<a href="https://63dac.conference-program.com/presentation/?id=RESEARCH1793&amp;sess=sess131">DAC'26</a>)</li>
+              </ul>
+            </div>
+          </details>
         </li>
       </ul>
     </section>
@@ -103,7 +130,7 @@
 
       <ul class="dated news-list">
 
-        <li> <time class="news-date" datetime="2026-07">[2026/07]</time> <a href="#pub-aiperf">AIPerf</a> is accepted to <a href="https://www.microarch.org/micro59/program/">MICRO 2026</a>. See you in Athens!</li>
+        <li> <time class="news-date" datetime="2026-07">[2026/07]</time> <a href="https://aisystemcodesign.github.io/papers/MICRO26-AIPerf.pdf">AIPerf</a> is accepted to <a href="https://www.microarch.org/micro59/program/">MICRO 2026</a>. See you in Athens!</li>
 
         <li> <time class="news-date" datetime="2026-07">[2026/07]</time> <a href="https://dl.acm.org/doi/10.1145/3838177.3841731">GPUWeaver</a> is accepted to <a href="https://apsys26.github.io/">APSys 2026</a>. Congrats, Danyang! </li>
 
@@ -122,20 +149,24 @@
         <li> <time class="news-date" datetime="2025-03">[2025/03]</time> <a href="https://arxiv.org/abs/2501.09902">MVE</a> is awarded for <span class="award"><i class="fas fa-award" aria-hidden="true"></i> Distinguished Artifact Honorable Mention (3/29)</span> in HPCA 2025. </li>
 
         <li> <time class="news-date" datetime="2025-01">[2025/01]</time> <a href="https://arxiv.org/abs/2502.07578">CENT</a> is accepted to <a href="https://www.asplos-conference.org/asplos2025/"> ASPLOS 2025</a> and received all badges in <a href="https://github.com/Yufeng98/CENT">artifact evaluation</a>. See you in Rotterdam! </li>
-
-
-        <li> <time class="news-date" datetime="2025-01">[2024/11]</time> <a href="https://arxiv.org/abs/2501.09902">MVE</a> is accepted to <a href="https://hpca-conf.org/2025/"> HPCA 2025</a> and received all badges in <a href="https://github.com/arkhadem/MVE">artifact evaluation</a>. See you in Las Vegas! </li>
-
-        <li> <time class="news-date" datetime="2023-05">[2023/05]</time> I joined <a href="https://tenstorrent.com/">Tenstorrent</a> architecture team at Santa Clara for internship. </li>
-
-        <li> <time class="news-date" datetime="2023-03">[2023/03]</time> <a href="files/GenDP-paper.pdf">GenDP</a> is accepted to <a href="https://iscaconf.org/isca2023/"> ISCA 2023</a> and received all badges in <a href="https://github.com/Yufeng98/GenDP">artifact evaluation</a>. See you at Orlando! </li>
-
-        <li> <time class="news-date" datetime="2022-06">[2022/06]</time> I joined <a href="https://www.intel.com/content/www/us/en/research/overview.html">Intel Labs</a> for internship. </li>
-
-        <li> <time class="news-date" datetime="2022-05">[2022/05]</time> I passed the preliminary exam and become a PhD candidate at University of Michigan! </li>
-
-        <li> <time class="news-date" datetime="2021-02">[2021/02]</time> <a href="https://genomicsbench.eecs.umich.edu/">GenomicsBench</a> is accepted to <a href="https://www.ispass.org/ispass2021/">ISPASS 2021</a>! </li>
       </ul>
+
+      <details class="news-archive">
+        <summary><span class="news-expand">Show all news</span><span class="news-collapse">Show less</span></summary>
+        <ul class="dated news-list">
+          <li> <time class="news-date" datetime="2024-11">[2024/11]</time> <a href="https://arxiv.org/abs/2501.09902">MVE</a> is accepted to <a href="https://hpca-conf.org/2025/"> HPCA 2025</a> and received all badges in <a href="https://github.com/arkhadem/MVE">artifact evaluation</a>. See you in Las Vegas! </li>
+
+          <li> <time class="news-date" datetime="2023-05">[2023/05]</time> I joined <a href="https://tenstorrent.com/">Tenstorrent</a> architecture team at Santa Clara for internship. </li>
+
+          <li> <time class="news-date" datetime="2023-03">[2023/03]</time> <a href="files/GenDP-paper.pdf">GenDP</a> is accepted to <a href="https://iscaconf.org/isca2023/"> ISCA 2023</a> and received all badges in <a href="https://github.com/Yufeng98/GenDP">artifact evaluation</a>. See you at Orlando! </li>
+
+          <li> <time class="news-date" datetime="2022-06">[2022/06]</time> I joined <a href="https://www.intel.com/content/www/us/en/research/overview.html">Intel Labs</a> for internship. </li>
+
+          <li> <time class="news-date" datetime="2022-05">[2022/05]</time> I passed the preliminary exam and become a PhD candidate at University of Michigan! </li>
+
+          <li> <time class="news-date" datetime="2021-02">[2021/02]</time> <a href="https://genomicsbench.eecs.umich.edu/">GenomicsBench</a> is accepted to <a href="https://www.ispass.org/ispass2021/">ISPASS 2021</a>! </li>
+        </ul>
+      </details>
     </section>
 
     <section id="publications" class="pubs">
@@ -146,7 +177,9 @@
       <p id="pub-aiperf">
         <b>AIPerf: Meta's Performance Modeling and HW/SW Co-design Framework for Datacenter-Scale LLM Training</b><br>
         Pyeongsu Park, Hwijoon Lim, Seah Kim, Mustafa Ozdal, Yi-Chien Lin, Kevin Siu, Pavan Yalamanchili, Benjamin Ghaemmaghami, <u><b>Yufeng Gu</b></u>, Jongsoo Park, Joel Coburn, Paul Baumstarck, Shobhit Kanaujia, Chunqiang Tang <br>
-        <b class="venue">MICRO 2026</b>
+        <b class="venue">MICRO 2026</b> &nbsp;/&nbsp;
+        <a href="https://aisystemcodesign.github.io/papers/MICRO26-AIPerf.pdf">Paper</a>
+        <span class="deployment"><i class="fa-brands fa-meta" aria-hidden="true"></i> Industrial deployment at Meta for Llama and Muse series models.</span>
       </p>
 
       <p id="pub-ai-datacenter-survey">
@@ -208,7 +241,7 @@
       <p id="pub-gendp-cacm">
         <b>GenDP: A Framework of Dynamic Programming Acceleration for Genome Sequencing Analysis</b> (Invited Paper) <br>
         <u><b>Yufeng Gu</b></u>, Arun Subramaniyan, Tim Dunn, Alireza Khadem, Kuan-yu Chen, Somnath Paul, Md Vasimuddin, Sanchit Misra, David Blaauw, Satish Narayanasamy, Reetuparna Das <br>
-        <b class="venue">CACM 2025</b> &nbsp;/&nbsp;
+        <b class="venue">CACM 2025</b> <span title="2025 Journal Impact Factor">(IF 7.1)</span> &nbsp;/&nbsp;
         <a href="https://dl.acm.org/doi/10.1145/3712168">Paper</a> &nbsp;/&nbsp;
         <a href="https://cacm.acm.org/research-highlights/gendp-a-framework-of-dynamic-programming-acceleration-for-genome-sequencing-analysis/">Technical Perspective</a> &nbsp;/&nbsp;
         <a href="https://eecs.engin.umich.edu/stories/u-m-teams-genome-sequencing-breakthrough-featured-in-cacm-research-highlights">University News</a>
@@ -497,9 +530,9 @@
 
   </main>
 
-  <footer class="site-footer">
-    Banner: <a href="https://commons.wikimedia.org/wiki/File:NOIRLab_HQ_Server_Racks_(6V6A0395-CC).jpg">NOIRLab HQ Server Racks</a> by NOIRLab/NSF/AURA/T. Slovinský, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, cropped
-  </footer>
+  <footer class="site-footer">&copy; <span id="copyright-year">2026</span> Yufeng Gu</footer>
+  <script src="/copyright.js"></script>
+  <script src="/navigation.js"></script>
 
 </body>
 

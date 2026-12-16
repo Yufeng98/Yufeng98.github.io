@@ -2,301 +2,174 @@
 <html lang="en">
 
 <head>
-  <title>KV Cache Storage Hierarchies: From SRAM to Distributed SSDs | Yufeng Gu</title>
+  <title>KV Cache Storage Hierarchies | Yufeng Gu</title>
   <meta charset="utf-8">
   <meta name="author" content="Yufeng Gu">
-  <meta name="description" content="Compare KV capacity, bandwidth, read and write paths, and scheduling in DeepSeek 3FS, AWS Trainium3SR, Meta HiCache, and MiniMax MFlashKV.">
+  <meta name="description" content="When is a KV cache hit slower than recomputing a prompt? Trace a 32K-token prefix across HBM, host DRAM and SSDs, and vary the transfer bandwidth yourself.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
   <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../../../stylesheet.css">
-  <link rel="stylesheet" href="../../technical-diagrams.css">
+  <link rel="stylesheet" href="kv.css">
+  <script src="latency.js" defer></script>
   <link rel="canonical" href="https://yufeng98.github.io/blogs/kv-cache-storage-hierarchy/en/">
-  <link rel="alternate" hreflang="zh-CN" href="https://yufeng98.github.io/blogs/kv-cache-storage-hierarchy/">
-  <link rel="alternate" hreflang="en" href="https://yufeng98.github.io/blogs/kv-cache-storage-hierarchy/en/">
-  <link rel="alternate" hreflang="x-default" href="https://yufeng98.github.io/blogs/kv-cache-storage-hierarchy/">
   <link rel="icon" type="image/png" sizes="32x32" href="../../../images/UM-32x32.png">
 </head>
 
 <body>
-  <header class="hero hero-sm">
-    <img class="hero-img" src="../../../images/banner-noirlab-racks-1200.jpg" srcset="../../../images/banner-noirlab-racks-1200.jpg 1200w, ../../../images/banner-noirlab-racks.jpg 1920w, ../../../images/banner-noirlab-racks-2880.jpg 2880w" sizes="100vw" width="1920" height="480" alt="" decoding="async" fetchpriority="high">
-    <div class="hero-text">
-      <p class="crumb" lang="en"><a href="../../../">Yufeng Gu</a> <span class="sep">&nbsp;/&nbsp;</span> <a href="../../">Blogs</a></p>
-      <h1>KV Cache Storage Hierarchies</h1>
+  <div class="hero">
+    <img class="hero-img" src="/images/banner-datacenter-wide.webp" width="2172" height="724"
+         alt="" decoding="async" fetchpriority="high">
+  </div>
+
+  <header class="home-header" lang="en">
+    <div class="wrap">
+      <a class="site-name" href="/">Yufeng Gu</a>
+      <button class="nav-toggle" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="home-nav" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <nav id="home-nav" class="home-nav" aria-label="Page sections">
+        <a href="/#research">Research</a>
+        <a href="/#news">News</a>
+        <a href="/#publications">Publications</a>
+        <a target="_blank" href="/files/Yufeng-Gu-CV.pdf">CV</a>
+        <a href="/blogs/" aria-current="location">Blog</a>
+        <a href="/miscellaneous/">Misc</a>
+      </nav>
     </div>
   </header>
-
-  <nav class="sections" aria-label="Site sections" lang="en">
-    <ul>
-      <li><a href="../../../#news">News</a></li>
-      <li><a href="../../../#research">Research</a></li>
-      <li><a href="../../../#publications">Publications</a></li>
-      <li class="off-page"><a target="_blank" href="../../../files/Yufeng-Gu-CV.pdf">CV</a></li>
-      <li><a href="../../">Blogs</a></li>
-      <li><a href="../../../miscellaneous/">Misc</a></li>
-    </ul>
-  </nav>
+  <script src="/navigation.js"></script>
 
   <main class="wrap">
-    <article class="post-prose">
-      <nav class="post-language" aria-label="Article language"><a href="../" lang="zh-CN" hreflang="zh-CN">简体中文</a> <span aria-current="page">English</span></nav>
+    <article class="post-prose kv-post">
+      <h1>KV Cache Storage Hierarchies</h1>
       <p class="post-meta"><time datetime="2026-12-14">December 14, 2026</time> · AI Systems</p>
-      <p class="page-intro">From SRAM to distributed SSDs: What must stay resident, and what only needs to arrive in time?</p>
-      <p>Both DeepSeek and MiniMax's MFlashKV read KV back from SSD. DeepSeek can restore a prefix when the next request arrives, whereas MFlashKV has to deliver data before a particular layer in the current generation step. The difference is <strong>who is waiting for the read and when the data is due</strong>. The same questions explain why AWS keeps queued requests in DRAM and why Meta uses DRAM only to stage data in transit.</p>
+      <p class="page-intro">Ask a coding assistant “Who takes this lock?” and then “Who releases it?” If both prompts start with the same 32,768 tokens of source code, the second request can reuse the model’s work on the code. By the time you ask the second question, though, the server may have moved 4 GiB of cached state to an SSD.</p>
+      <p><strong>Would you read those 4 GiB or run the model again?</strong> I’ll work through a case where the answer changes simply by starting computation earlier. The model, the prompts, the cache hit rate and even the storage bandwidth stay the same.</p>
+
       <nav class="post-contents" aria-label="On this page">
-        <a href="#budget">Capacity and bandwidth</a> · <a href="#cases">Four systems</a> · <a href="#accelerators">Accelerators</a> · <a href="#datacenters">Data center fabrics</a> · <a href="#literature">Related systems</a> · <a href="#policy">Scheduling</a> · <a href="#evaluation">Evaluation</a> · <a href="#corpus">50-entry hardware index</a>
+        <a href="#prefix">Prefix sharing</a> · <a href="#budget">Storage</a> · <a href="#policy">Latency</a> · <a href="#evaluation">Bandwidth calculator</a> · <a href="#literature">Decode</a> · <a href="#references">References</a>
       </nav>
 
-      <h2 id="budget">1. Separate the decode working set from reusable prefixes</h2>
-      <p>One storage pool can hold active KV repeatedly read during decode, keep a prefix for the next turn, or temporarily hold KV being handed off between separate prefill and decode (P/D) workers. The last kind of state can be released when the transfer is done. The three uses differ in access frequency, deadlines, and miss costs. One cache hit rate cannot tell you which path is slowing the service down.</p>
-      <figure class="tech-figure" id="fig-kv-paths">
-        <strong class="fig-title">Three KV paths, distinguished by when the data is needed</strong>
-        <div class="fig-row">
-          <b>Active decode</b>
-          <div class="fig-strip" role="img" aria-label="During continuous generation, the required KV must arrive in time for each step.">
-            <span class="picked">Read at t</span><span class="picked">Read at t+1</span><span class="picked">Read at t+2</span>
+      <h2 id="prefix">What can the two questions share?</h2>
+      <p>During <em>prefill</em>, a causal Transformer processes the prompt and produces a key and a value for each token at each attention layer. During <em>decode</em>, the query for a new token attends to those saved keys and values. Keeping them lets the model generate a reply without running every old token through the network again.</p>
+      <p>The useful property here is causality. The code appears before either question, so the question cannot affect the code’s key and value (KV) tensors. With the same model, adapter, positions and attention mask, the two requests can point to a common set of read-only pages. The moment the questions diverge, each request needs its own pages for the new tokens.</p>
+
+      <figure class="kv-fig" id="fig-kv-paths">
+        <div class="kv-tree">
+          <div class="kv-root">
+            <strong>Shared code</strong>
+            <span>32,768 tokens</span>
+            <div class="kv-pages" aria-hidden="true"></div>
+            <span>4 GiB of KV</span>
+          </div>
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 50 H24 Q42 50 42 40 V35 Q42 25 60 25 H100 M24 50 Q42 50 42 60 V65 Q42 75 60 75 H100"
+                  fill="none" stroke="#67829e" stroke-width="2" vector-effect="non-scaling-stroke"/>
+          </svg>
+          <div class="kv-leaves">
+            <div><strong>Question A</strong>Who takes it?</div>
+            <div><strong>Question B</strong>Who releases it?</div>
           </div>
         </div>
-        <div class="fig-row">
-          <b>Prefix reuse</b>
-          <div class="fig-strip"><span>Save prefix</span><span class="kept">Wait for reuse</span><span class="picked">Restore on a new request</span></div>
-        </div>
-        <div class="fig-row">
-          <b>P/D handoff</b>
-          <div class="fig-strip"><span>Prefill</span><span class="kept">Transfer shards</span><span class="picked">Start decode</span></div>
-        </div>
-        <div class="fig-key"><span><i class="picked" aria-hidden="true"></i>Data needed</span> <span><i class="kept" aria-hidden="true"></i>Waiting or in transit</span></div>
-        <figcaption><b>Figure 1</b> Read each row independently in time order. Active KV affects per-step latency. A prefix hit saves prefill work. The P/D transfer must finish before decode can start.</figcaption>
+        <figcaption><b>Figure 1.</b> Two prompts branch after the same code. Sharing the prefix cuts its storage from 8 GiB to 4 GiB on one worker. Each question still attends to the code.</figcaption>
       </figure>
-      <p>Start with one request. For conventional GQA with equally sized K and V and full history in every layer, use <code>KV bytes per token = 2 × layers × KV heads × head dimension × bytes per element</code> to estimate unsharded logical capacity. With 80 layers, eight KV heads, a head dimension of 128, and BF16, that is <strong>320 KiB/token</strong> or <strong>40 GiB per sequence</strong> at 131,072 tokens. This excludes indexes, partial-page waste, quantization metadata, replicas, and weights.</p>
-      <p>For a hybrid model, add up the layers. For sliding-window attention (SWA), count only the occupied window. For recurrent layers, use the shapes and precision of state tensors and the number of saved checkpoints. For MLA, count the compressed representation and count shared KV only once across layers. To find the room actually available for KV in HBM or SRAM, subtract weights, workspaces, communication buffers, draft models, and runtime reserves. Paging reduces allocation waste; logical bytes are still determined by the model. See <a href="https://arxiv.org/abs/2309.06180">PagedAttention (SOSP 2023)</a> and the <a href="../../sparse-attention/en/">per-model accounting in the preceding article</a>.</p>
-      <div class="post-table-scroll" role="region" aria-label="Storage media and example capacities and bandwidths" tabindex="0">
-        <table class="post-table">
-          <caption>Capacity and bandwidth: Chip peaks, link limits, and application measurements are not interchangeable</caption>
-          <thead><tr><th scope="col">Medium or path</th><th scope="col">Example capacity / bandwidth</th><th scope="col">What the numbers do not tell you</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">SRAM</th><td><a href="https://www.cerebras.ai/blog/disaggregated-inference">Cerebras WSE-3</a>: 44 GB per wafer and 21 PB/s aggregate on-wafer. Trainium3SR has about 4 GB per package; see below.</td><td>Parallel bandwidth across on-chip banks is different from interchip pipeline bandwidth and does not measure KV refill from outside the chip.</td></tr>
-            <tr><th scope="row">HBM</th><td><a href="https://docs.nvidia.com/gh200-superchip-benchmark-guide.pdf">H100 SXM</a>: 80 GB and about 3.35 TB/s per GPU. <a href="https://www.nvidia.com/en-us/data-center/gb300-nvl72/">GB300 NVL72</a>: 288 GB and about 8 TB/s per GPU; roughly 20 TB and 576 TB/s for the rack.</td><td>A chip's local memory bus does not determine remote SSD or host-to-GPU throughput. No individual GPU can draw on the rack's full aggregate bandwidth.</td></tr>
-            <tr><th scope="row">Host DRAM / CXL</th><td>The GB300 reference rack has about 17 TB of host LPDDR5X and 14 TB/s of aggregate local host-memory bandwidth. The raw one-way rate for <a href="https://pcisig.com/what-bit-rates-does-pcie-50-specification-support-and-how-does-it-compare-prior-pcie-generations">PCIe 5.0</a> x16 is about 64 GB/s, a theoretical reference for links of the same generation.</td><td>CXL adds addressable capacity. Effective speed also depends on controllers, channels, NUMA placement, switch topology, and DMA reachability. Nominal PCIe bandwidth is not effective CXL refill bandwidth.</td></tr>
-            <tr><th scope="row">Local NVMe</th><td>The <a href="https://www.kioxia.com/en-jp/business/ssd/enterprise-ssd/cm7-r.html">KIOXIA CM7-R</a> line reaches 30.72 TB per drive, with some models rated at up to 14 GB/s for sequential reads.</td><td>A large sequential read is different from random 4 KiB reads. Report queue depth, IOPS, P99, and drive writes per day (DWPD). Do not combine maxima from different SKUs as if they describe one drive.</td></tr>
-            <tr><th scope="row">Remote storage</th><td>A 400 Gb/s link translates to 50 GB/s at line rate. The standalone <a href="https://github.com/deepseek-ai/3fs">3FS project</a> benchmark reports about 6.6 TiB/s aggregate reads across 180 storage nodes.</td><td>One worker does not get the full system aggregate. Effective throughput depends on shared usage, network bisection bandwidth, erasure coding, and tail latency. The 3FS benchmark is not a measurement of a DeepSeek V4.1 cluster.</td></tr>
-          </tbody>
-        </table>
-      </div>
 
-      <h2 id="cases">2. Four systems assign different jobs to their tiers</h2>
-      <h3>DeepSeek-V4.1-Flash: Keep the recent window and global history separately</h3>
-      <p>The <a href="https://github.com/deepseek-ai/DeepInfer/blob/main/doc/inference_deployment_qa.md#kv-cache-storage">DeepInfer deployment FAQ</a> distinguishes the state needed for an active computation from state kept for later reuse. In-flight block KV and state reside in accelerator memory for prefill and decode. For prefix reuse, recent SWA KV and the global compressed block KV reside in separate pools and can hit independently.</p>
-      <figure class="tech-figure" id="fig-deepseek-residency">
-        <strong class="fig-title">Where DeepInfer's KV resides</strong>
-        <div class="fig-node fig-focus"><b>Current request · Accelerator memory</b> Active block KV and state for prefill and decode.</div>
-        <div class="fig-divider">
-          <b class="fig-label">Future requests · Two independent prefix pools</b>
-          <div class="fig-pair">
-            <div class="fig-node"><b>Host DRAM · SWA KV</b> One copy of the recent window<br> Minute-scale TTL; remote hits can be fetched over a 400G VLAN.</div>
-            <div class="fig-node"><b>3FS / SSD · Compressed block KV</b> Main KV and indexer keys<br> Global history with a retention target of at least 72 hours.</div>
-          </div>
+      <p>Here is an easy way to break the optimization. Put a fresh request ID in the first line of each prompt. Now even identical code follows different tokens, so deeper layers can assign it different KV tensors. SGLang’s RadixAttention indexes token sequences in a radix tree and follows the longest matching prefix <a class="kv-cite" href="#ref-sglang">[1]</a>. If the ID only matters for tracing, I would keep it in the request metadata.</p>
+
+      <h2 id="budget">Where do those 4 GiB come from?</h2>
+      <p>Suppose the model has 32 layers of full attention. Each layer uses grouped-query attention (GQA), with eight KV heads shared among the query heads <a class="kv-cite" href="#ref-gqa">[2]</a>. Each head stores 128 elements per key and another 128 per value. A BF16 element takes two bytes.</p>
+      <p class="kv-equation">2 tensors × 32 layers × 8 KV heads × 128 elements × 2 bytes<br>= 128 KiB per token</p>
+      <p>Multiplying by 32,768 tokens gives 4 GiB. This is the logical size of one copy across all devices, excluding metadata and page padding. A worker that evenly shards the eight KV heads across four GPUs stores 1 GiB on each, assuming no replication. Each GPU can transfer its own shard, but a single network interface shared by all four still has to carry all 4 GiB on a remote restore.</p>
+
+      <p>Where should those bytes live between uses?</p>
+      <p><strong>On-chip SRAM.</strong> A GPU kernel brings in tiles of keys and values, computes partial attention results and reuses the space for the next tile. FlashAttention shows how this tiling avoids writing the full matrix of attention scores to high-bandwidth memory (HBM) <a class="kv-cite" href="#ref-flash">[3]</a>. The keys and values themselves still have a use in the next decode step.</p>
+      <p><strong>GPU HBM.</strong> PagedAttention maps logical token blocks to physical blocks as a sequence grows <a class="kv-cite" href="#ref-paged">[4]</a>. This lets the allocator share the code in Figure 1 and allocate space separately for each reply. Once the last reader leaves, the server can reclaim those pages for a new request.</p>
+      <p><strong>Host DRAM and SSDs.</strong> A copy in host memory can outlive the GPU allocation. An SSD can hold a much larger collection of prefixes through long gaps between turns. On a later hit, the data may have to cross a storage network, a host buffer and a GPU interconnect. Below, effective bandwidth means the rate at which usable KV pages reach the GPU.</p>
+
+      <h2 id="policy">When is a cache hit slower?</h2>
+      <p>Let’s give the coding assistant a concrete latency budget. The following numbers are <em>illustrative assumptions</em>. Suppose a full prefill takes 600 ms to produce the first token. With the code already in HBM, the question alone takes 100 ms, including attention over the code. Equal queueing delays cancel out. Fetching the prefix can therefore spend up to <strong>500 ms</strong> on the critical path.</p>
+      <p>Allow 10 ms to locate the pages and start the transfer. At 8 GiB/s, the transfer itself takes 500 ms. A runtime that waits for the whole prefix before starting the question takes <strong>610 ms</strong> in total. The user waits 10 ms longer on a hit.</p>
+      <p>For this bulk restore, the break-even bandwidth follows directly from dividing the bytes by the time left after setup.</p>
+      <p class="kv-equation">4 GiB ÷ (0.500 s − 0.010 s) ≈ 8.16 GiB/s</p>
+      <p>Why use the difference between two prefill times? The new question still reads the old keys and values. Timing the question on its own with an empty context would miss that work and overstate the benefit of reuse.</p>
+
+      <h2 id="cases">Which bytes does the first layer need?</h2>
+      <p>Layer 1 can start as soon as its own prefix arrives. Its attention kernel has no dependency on the KV tensors for layer 32. LMCache takes advantage of this by loading the next layer on a separate CUDA stream while the current layer runs <a class="kv-cite" href="#ref-lmcache">[5]</a>.</p>
+      <p>To make the schedule easy to see, group our 32 layers into four sets of eight. Each set needs 1 GiB of KV, which takes 125 ms to fetch at 8 GiB/s. Split the 100 ms of computation evenly across the four sets. We can now run 25 ms of computation each time a group arrives.</p>
+
+      <figure class="kv-fig" id="fig-prefix-refill">
+        <div class="kv-legend" aria-hidden="true"><span>Fetch 1 GiB</span><span>Run 8 layers</span></div>
+        <div class="kv-pair"><b>Bulk restore</b><span>600 ms</span></div>
+        <div class="kv-timeline" role="img" aria-label="Four 125 millisecond reads run back to back. All four compute groups then run from 500 to 600 milliseconds.">
+          <span>1</span><span>2</span><span>3</span><span>4</span>
+          <i style="--start:21"></i><i style="--start:22"></i><i style="--start:23"></i><i style="--start:24"></i>
         </div>
-        <div class="fig-divider">
-          <b class="fig-label">Read path after a 3FS prefix hit</b>
-          <div class="fig-flow">
-            <div class="fig-node"><b>3FS</b> Fetch the compressed blocks asynchronously.</div>
-            <div class="fig-node fig-temp"><b>Host shared memory</b> Staging only; this is not the SWA cache.</div>
-            <div class="fig-node fig-focus"><b>Accelerator memory</b> Refill layer by layer, overlapping with the forward pass.</div>
-          </div>
+        <div class="kv-pair"><b>Pipelined restore</b><span>525 ms</span></div>
+        <div class="kv-timeline" role="img" aria-label="Reads run on the same schedule. Each compute group starts after its read at 125, 250, 375 or 500 milliseconds. The last finishes at 525 milliseconds.">
+          <span>1</span><span>2</span><span>3</span><span>4</span>
+          <i style="--start:6"></i><i style="--start:11"></i><i style="--start:16"></i><i style="--start:21"></i>
         </div>
-        <div class="fig-band">If the global prefix hits and the window misses, reuse the global KV and replay only the recent tokens to recover the window.</div>
-        <figcaption><b>Figure 2</b> The two pools keep different data. New blocks are written to 3FS for later reuse; this deployment does not read them back from SSD on each decode step.</figcaption>
+        <div class="kv-axis" aria-hidden="true">0
+          <span style="--slot:5">125</span><span style="--slot:10">250</span><span style="--slot:15">375</span><span style="--slot:20">500</span><span>600</span>
+        </div>
+        <figcaption><b>Figure 2.</b> Elapsed time in milliseconds after setup. Each blue block loads the next eight layers. Each green block runs them. The first three green blocks overlap later reads, saving 75 ms.</figcaption>
       </figure>
-      <p>Placement and transfer paths are separate questions. The deployment FAQ says hits in 3FS are read asynchronously into host shared memory and then copied to the device layer by layer, to overlap as much as possible with the forward pass. This host buffer is for staging, not a resident mirror of the compressed blocks.</p>
-      <p>The table uses the H100 to illustrate HBM capacity and bandwidth per GPU. There is also an <a href="https://www.dell.com/en-us/infohub/articles/how-emerging-model-architectures-are-reshaping-kv-cache-storage">independent V4-Flash test on 8× H100</a>. DeepInfer's production disclosure lists platforms including SM100 and Ascend; the H100 is not a fixed production configuration.</p>
-      <p>The <a href="https://arxiv.org/html/2609.19969#S3.SS2.SSS1">V4.1-Flash report, §3.2</a> budgets about <strong>10% of host DRAM</strong> per machine for the short-lived pool. SWA has a time to live (TTL) of minutes, while global KV has a retention target of at least 72 hours. The bounded replay in Figure 2 recomputes only one window, trading exact reconstruction for faster recovery. Under the same workload, the report's persistent KV footprint is <strong>roughly one-eighth</strong> of V4-Flash's, thanks to both keeping SWA off disk and compressing the global KV.</p>
-      <p>For capacity planning, the <a href="https://github.com/deepseek-ai/DeepInfer/blob/main/doc/inference_deployment_qa.md#cluster--storage">deployment FAQ</a> recommends twenty 30.73 TB SSDs per storage node (about <strong>615 TB of raw capacity</strong>), at least 40 GB/s read and 5 GB/s write per node, and about 14.4 TB of <em>logical</em> storage capacity per serving GPU. 3FS uses 10+2 erasure coding. In the described read path, requests go to 11 nodes and the first ten responses suffice for recovery. LRU garbage collection controls disk occupancy. The FAQ reports three days of retention for agent traffic and seven for chat. Any prefill node can read a global prefix hit from 3FS, so the router can assign requests based on load.</p>
 
-      <h3>AWS Trainium3SR: Move KV into SRAM when decode has a free slot</h3>
-      <p><a href="https://www.aboutamazon.com/news/aws/aws-trainium3sr-ai-inference-chip">AWS's re:Invent 2026 announcement</a> confirms that Trainium3 performs prefill and the new SRAM accelerator performs decode, on the same inference stack. The <a href="https://aws.amazon.com/ec2/instance-types/trn3/">144 GB HBM3e and 4.9 TB/s specifications for standard Trainium3</a> apply to the prefill chip, not 3SR's SRAM. AWS demonstrated up to 2,200 output tokens/s for Ergo in its chosen setup, not a service-level objective (SLO) or CXL result for arbitrary models.</p>
-      <p><a href="https://newsletter.semianalysis.com/p/the-everything-store-now-sells-annapurna">SemiAnalysis's reporting from the launch</a> describes the topology in more detail: about <strong>4 GB SRAM per package, 32 GB per eight-chip sled, and 512 GB for a full 16-sled rack</strong>, with four CXL DDR5 modules per sled for an estimated <strong>2–4 TB</strong> total, depending on the DIMMs.</p>
-      <figure class="tech-figure" id="fig-trainium3sr-handoff">
-        <strong class="fig-title">One P/D handoff from Trainium3 to Trainium3SR</strong>
-        <div class="fig-flow">
-          <div class="fig-node"><b>Trainium3 · prefill</b> Shard KV according to the decode layer placement and push it over EFA to the correct sled.</div>
-          <div class="fig-node"><b>CXL-managed DDR5 pool</b> Hold KV waiting for admission or for the next turn. Notify decode once the write completes.</div>
-          <div class="fig-node fig-focus"><b>Trainium3SR · decode</b> Pull KV once a slot is free. SRAM holds both weight shards and active KV for the current microbatch.</div>
+      <p>Including setup, the pipeline finishes in <strong>535 ms</strong>. Fetching the same 4 GiB now saves 65 ms over recomputing the code. That is enough to reverse our decision.</p>
+      <p>More generally, let <em>F</em> be the time to fetch one group and <em>C</em> the time to compute it. With four equal groups, the first needs a fetch and a compute. Each subsequent group adds whichever of the two takes longer, as long as the transfers and computation can proceed independently.</p>
+      <p class="kv-equation">Pipelined time = setup + F + C + 3 × max(F, C)</p>
+
+      <figure class="kv-fig kv-model" id="evaluation">
+        <div class="kv-pair">
+          <label for="kv-rate"><b>Bandwidth per request</b></label>
+          <output for="kv-rate" id="kv-rate-value">8 GiB/s</output>
         </div>
-        <div class="fig-band">After the push completes, KV waits in the pool. It takes up an SRAM slot only when the request enters the decode pipeline.</div>
-        <figcaption><b>Figure 3</b> AWS confirms the compute roles at the two ends. The EFA push, CXL pool, and admission on a free slot come from SemiAnalysis's launch reporting.</figcaption>
+        <input id="kv-rate" type="range" min="4" max="32" step="0.25" value="8" aria-describedby="kv-model-caption" hidden>
+        <div class="kv-pair"><span>Recompute</span><b>600 ms</b></div>
+        <div class="kv-track" aria-hidden="true"><div style="--ms:600;--color:var(--muted)"></div></div>
+        <div class="kv-pair"><span>Bulk restore</span><b id="kv-bulk">610 ms</b></div>
+        <div class="kv-track" aria-hidden="true"><div id="kv-bulk-bar" style="--ms:610;--color:var(--kv-blue)"></div></div>
+        <div class="kv-pair"><span>Pipelined restore</span><b id="kv-pipe">535 ms</b></div>
+        <div class="kv-track" aria-hidden="true"><div id="kv-pipe-bar" style="--ms:535;--color:var(--kv-teal)"></div></div>
+        <p id="kv-verdict" aria-live="polite">Pipelining saves 65 ms over recomputing the prefix.</p>
+        <figcaption id="kv-model-caption"><b>Figure 3.</b> Time to first token, including setup for both restores. Try 16, 8 and 4 GiB/s as the number of requests sharing a 16 GiB/s link grows from one to two to four. All other costs stay fixed.</figcaption>
       </figure>
-      <p>The reported 1.6 Tb/s NIC corresponds to a line rate of 200 GB/s per sled, not a measurement of local refill speed. The announcement does not provide sustained CXL-to-SRAM throughput, SRAM bandwidth, or a full preemption policy. At just four bits per parameter, a trillion parameters already occupy about 500 GB. Quantization scales, buffers, and KV leave little space for active requests and may require cross-rack pipelining.</p>
-      <p>Nearby designs do not all put attention KV in SRAM. <a href="https://press.aboutamazon.com/aws/2026/3/aws-and-cerebras-collaboration-aims-to-set-a-new-standard-for-ai-inference-speed-and-performance-in-the-cloud">AWS and Cerebras</a> also described Trainium prefill with CS-3 decode. The <a href="https://newsletter.semianalysis.com/p/the-everything-store-now-sells-annapurna">NVIDIA/Groq design discussed in the same report</a> can keep stateful attention in GPU HBM and use SRAM for FFN or expert compute instead. Start by asking which weights and state must share the fast tier.</p>
+      <p>The crossover for the pipeline is about 7.08 GiB/s. Between that and 8.16 GiB/s, <em>how</em> the runtime loads the prefix determines <em>whether</em> it should load the prefix. Both thresholds assume a single setup cost and enough buffer space to fetch ahead. If copying pages competes with attention for HBM bandwidth, the overlap can slow down both operations.</p>
+      <p>There is a second way to cross that boundary. Increase the prompt length. A full causal prefill evaluates a quadratic number of attention scores, while the KV payload grows linearly. In the LMCache paper’s B200 experiment, loading over a 32 Gb/s network beat a fresh vLLM prefill only for inputs longer than 256K tokens. At 64 and 128 Gb/s, loading won at every length tested <a class="kv-cite" href="#ref-lmcache">[5, Fig. 15]</a>. Those are network rates in gigabits per second. Our slider uses gibibytes of usable KV per second.</p>
 
-      <h3>Meta / SGLang: Use host DRAM for data in transit</h3>
-      <p><a href="https://drive.google.com/file/d/15XKm_y4UfDI3ZVIkg9A_uGt9xBldjJ5t/view">Lianmin Zheng's SGLang Summit main-stage talk</a> introduces buffer-mode L3 HiCache. Slides 5–11 of <a href="https://drive.google.com/file/d/1aT0wcsJVUzArSDOgSKQDQBe-RLWrza2Y/view">Zhiqiang Xie's technical talk at the same summit</a> describe its setup, path, and measurements. The GB300 NVL72 reference configuration has about 236 GB of host LPDDR5X for each 288 GB of GPU HBM, a ratio of about <strong>0.82×</strong>, before operating-system and other reservations. Mirroring HBM in that limited host space makes resident pages compete for slots with incoming reads and writes.</p>
-      <p>HiCache's buffer mode reserves that DRAM for in-flight data. When a request arrives, look for its prefix in HBM and asynchronously fetch the missing part from L3. GPU pages are not reserved during queuing. At admission, recheck the prefix and allocate the GPU pages. Time spent waiting for admission can thus also be used to read from SSD.</p>
-      <figure class="tech-figure" id="fig-hicache-buffer">
-        <strong class="fig-title">HiCache read path and layer-by-layer refill after admission</strong>
-        <div class="fig-flow">
-          <div class="fig-node"><b>L3 · SSD or remote backend</b> Read missing prefix pages by content address.</div>
-          <div class="fig-node fig-temp"><b>DRAM · Staging buffer</b> In-flight slots only; no independent resident L2 entries.</div>
-          <div class="fig-node fig-focus"><b>HBM · Device pages</b> Receive KV by layer. A radix tree tracks resident pages.</div>
-        </div>
-        <div class="fig-divider">
-          <b class="fig-label">Time runs left to right; work in the same column can overlap</b>
-          <div class="fig-time">
-            <span class="fig-copy">Copy layer 1</span><span class="fig-copy">Copy layer 2</span><span class="fig-copy">Copy layer 3</span> <span class="fig-later">Compute layer 1</span><span>Compute layer 2</span>
-          </div>
-        </div>
-        <div class="fig-note">Dashed borders denote host-to-device (H2D) copies; solid borders denote prefill compute. The grid shows ordering, not elapsed time.</div>
-        <figcaption><b>Figure 4</b> Reads have priority. Compute starts as soon as the current layer has its data, as subsequent layers are refilled. Host slots are freed after use.</figcaption>
-      </figure>
-      <p>A read can wait up to a deadline, wait for the full result, or use only the contiguous prefix that has arrived and recompute the rest during prefill. Writes are best-effort, do not reserve slots while queued, and free buffers on acknowledgement. This limits how much slow reads and background writes interfere with new requests.</p>
-      <p>The GB300 example illustrates the capacity ratio only. The 160-session experiment in the talk used <strong>one B200, Qwen3-32B, local NVMe, and a host pool capped at the size of the GPU KV pool</strong>, with one run per arm. Switching from default write-through to buffer mode improved the multi-turn prefix hit rate from 0.050 to 0.598 and reduced mean time to first token (TTFT) from 73.5 s to 38.0 s. At 48 sessions, however, write-back reached a hit rate of 0.775 versus 0.738 for buffer mode. Staging looks more attractive when host memory is tight and churn is high.</p>
+      <h2 id="datacenters">What changes when other requests arrive?</h2>
+      <p>At 16 GiB/s, a lone request finishes in 285 ms with the pipeline. If four requests for different codebases share that link equally, each gets 4 GiB/s and now needs 1,035 ms. The prefix index still reports four perfect matches. A scheduler that sends all four reads at once has just moved the queue from the GPU to the storage system.</p>
+      <p><strong>Route the request.</strong> Mooncake estimates transfer time, queueing delay and remaining prefill work when selecting a prefill worker. In a conversation-trace replay on 16 nodes with eight A800 GPUs each, its global cache-aware scheduler reduced mean time to first token by 14% relative to its local cache-aware scheduler <a class="kv-cite" href="#ref-mooncake">[6, Fig. 5]</a>. A worker with a short queue and a partial prefix hit can finish before one with a longer queue and the full prefix.</p>
+      <p><strong>Move fewer bytes.</strong> CacheGen divides a context into chunks, then adapts compression or recomputes chunks as available bandwidth changes <a class="kv-cite" href="#ref-cachegen">[7]</a>. Halving the transferred bytes at 4 GiB/s gives the same transfer time as the original payload at 8 GiB/s. In this example, the codec and any extra data conversion must add less than 65 ms to the critical path to beat recomputation. Lossy representations also need a quality check on the target task.</p>
 
-      <h3>MiniMax MFlashKV: Select early and fetch on demand during decode</h3>
-      <p>The <a href="https://arxiv.org/html/2612.09588">MFlashKV preprint</a> studies a different kind of deadline. A sparse layer in MiniMax-M4 can select different old blocks for every output token. Candidate history lives on distributed SSDs, while the index and a shared hot-page pool stay in HBM. The trained indexer selects the exact blocks the target layer will read two layers ahead, removing the need to rescore and issue corrective reads at the target layer.</p>
-      <figure class="tech-figure" id="fig-mflashkv-lookahead">
-        <strong class="fig-title">When does layer L get its KV in a decode step?</strong>
-        <div class="fig-flow">
-          <div class="fig-node"><b>Layer L−2 · Select</b> Feed the pre-MoE state to layer L's indexer to obtain its final top-k.</div>
-          <div class="fig-node"><b>Layer L−1 · Fetch</b> Continue computing while asynchronously reading blocks that miss in HBM.</div>
-          <div class="fig-node fig-focus"><b>Layer L · Attend</b> Wait for completion, then run sparse attention over HBM hits and the refilled pages.</div>
-        </div>
-        <div class="fig-pair fig-divider">
-          <div class="fig-node"><b>HBM hit</b> Reuse the hot page directly.</div>
-          <div class="fig-node fig-temp"><b>HBM miss</b> One aligned 4 KiB NVMe read per distinct missing block.</div>
-        </div>
-        <figcaption><b>Figure 5</b> For an offloaded MoE layer, selection starts two layers ahead, and reads primarily overlap the intervening layer. The data is due when the target layer reaches attention in the current step.</figcaption>
-      </figure>
-      <p>In the paper's implementation, the GPU issues asynchronous reads. A shared HBM page pool evicts by LRU, and selections from the end of prefill can warm it. Figure 5 applies to layers that can look ahead. As described alongside the paper's Figure 8, layers 0 and 1 have no state from two layers earlier, so their own input drives selection and their KV stays in HBM.</p>
-      <p>The testbed has four storage nodes, 32 low-latency NVMe drives, and RoCEv2. For a single 4 KiB read, P50 was 32.3 μs locally and 65.6 μs remotely; remote P99 was 82.4 μs. For 64 reads issued in parallel to one remote SSD, P50 for completion of the whole batch was 137 μs.</p>
-      <p>The end-to-end evaluation replays recorded agent sessions. All methods use the same probabilistic model to simulate draft-token acceptance during speculative decoding. The reported throughput numbers answer two different questions.</p>
-      <p>At <strong>768 concurrent sessions</strong>, history still fits in HBM. MFlashKV and all-HBM reached 38.5K and 38.8K output tokens/s, respectively. With <strong>median time per output token (TPOT) capped at 25 ms</strong>, the highest throughput at the tested loads for each design was 53.8K and 38.8K output tokens/s. The first comparison measures offload overhead at equal load; the second measures how much more concurrency the larger storage capacity supports.</p>
+      <h2 id="literature">Can an SSD serve a live decode step?</h2>
+      <p>So far, the prefix crossed the slow link once. Suppose instead we evict the code’s KV after every generated token. At 40 tokens per second, a dense decoder streaming all 4 GiB back for each step would need <strong>160 GiB/s</strong> just for that prefix. This explains why a storage path that works for a returning user can fail badly for an active one.</p>
+      <p><a href="../../sparse-attention/en/">Sparse attention</a> changes how much the decoder reads. It also raises a scheduling question. If the model picks a few blocks just as the attention kernel needs them, even a small read can stall the GPU.</p>
+      <p id="fig-mflashkv-lookahead">MFlashKV trains an indexer to select the blocks for a layer using information available two layers earlier. The index stays in HBM, and each missing KV block maps to one 4 KiB SSD read. In the authors’ experiment holding the selected blocks fixed, delaying selection and fetching until the consuming layer increased step time by 30% at a 64K-token cache quota and 59% at an 8K quota <a class="kv-cite" href="#ref-mflashkv">[8, Fig. 15]</a>. Here, changing when the model decides what to read buys time for the storage system.</p>
 
-      <h2 id="accelerators">3. Comparing accelerators with the AI-datacenter corpus</h2>
-      <p>I used the 50 hardware entries in <a href="https://github.com/Yufeng98/AI-datacenter">AI-datacenter</a> as a starting point and followed the <a href="https://arxiv.org/abs/2609.26829">hardware survey paper</a> in separating compute engines, on- and off-chip memory, host interfaces, scale-up, and scale-out. The comparison focuses on evidence relevant to placing LLM KV. A <strong>specification</strong> describes a medium or link; an <strong>implementation</strong> describes actual data flow; a <strong>measurement</strong> applies only to the stated workload and topology; a <strong>roadmap</strong> is not a deployment. SRAM or CXL on a spec sheet is not evidence of a production KV tier.</p>
-      <div class="post-table-scroll" role="region" aria-label="Memory and KV evidence across AI accelerators" tabindex="0">
-        <table class="post-table">
-          <caption>Representative chips and servers. Bandwidth is a vendor specification or reported figure unless otherwise stated.</caption>
-          <thead><tr><th scope="col">Platform</th><th scope="col">Near-device memory, capacity, and bandwidth</th><th scope="col">Implications for KV and supporting evidence</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">NVIDIA Hopper / Blackwell / Rubin</th><td><a href="https://www.nvidia.com/en-us/data-center/h200/">H200</a>: 141 GB / 4.8 TB/s; GB300: 288 GB / 8 TB/s. The <a href="https://www.nvidia.com/en-gb/data-center/vera-rubin-nvl72/">Rubin NVL72 spec page</a> gives 288 GB of HBM4 and 19.2 TB/s per GPU. An earlier NVIDIA <a href="https://developer.nvidia.com/blog/inside-nvidia-rubin-gpu-architecture-powering-the-era-of-agentic-ai/">architecture post</a> gave up to 22 TB/s; do not mix these values.</td><td>Local HBM holds active KV. NVLink/NVSwitch is separate from the external NIC. NVIDIA also describes a <a href="https://blogs.nvidia.com/blog/vera-rubin-lpx-spectrum-x-nvlink-fusion/">CPX/LPX division of labor</a>, not a standard on-chip KV tier for every GPU.</td></tr>
-            <tr><th scope="row">AMD Instinct / Helios</th><td><a href="https://www.amd.com/en/products/accelerators/instinct/mi350/mi355x.html">MI355X</a>: 288 GB HBM3e / 8 TB/s. <a href="https://www.amd.com/en/products/accelerators/instinct/mi400.html">MI455X</a>: 432 GB HBM4 / 23.3 TB/s; a 72-GPU Helios rack has about 31 TB HBM.</td><td>MI355X has a documented <a href="https://www.amd.com/en/developer/resources/technical-articles/2026/kimi-k3-1-pro-on-amd-instinct-gpus.html">Kimi K3.1 Pro sparse inference deployment</a>. Helios is a newer platform and rack topology. Nominal HBM bandwidth is not a measure of ROCm SSD refill performance.</td></tr>
-            <tr><th scope="row">Google TPU / AI Hypercomputer</th><td><a href="https://docs.cloud.google.com/docs/compute-area/tpus">Ironwood</a>: 192 GiB / 7,380 GB/s. <a href="https://cloud.google.com/blog/products/compute/tpu-8t-and-tpu-8i-technical-deep-dive">TPU 8t / 8i</a>: 216 / 288 GB HBM, 6,528 / 8,601 GB/s, and 128 / 384 MB on-chip Vmem, respectively.</td><td>The 8i's Vmem accommodates a larger hot state, not arbitrary-length sessions in on-chip memory. The 8t torus and 8i Boardfly ICI change scale-up; cross-host movement depends on TPU Sync and DCN.</td></tr>
-            <tr><th scope="row">AWS Neuron / Trainium</th><td><a href="https://aws.amazon.com/ec2/instance-types/inf2/">Inferentia2</a>: 32 GB HBM per chip. Trainium3: 144 GB / 4.9 TB/s. 3SR is a separate SRAM + CXL design.</td><td>Distinguish chip-local SBUF/PSUM, in-system NeuronLink, P/D transfer over EFA, and shared storage. The <a href="https://github.com/vllm-project/vllm-neuron/blob/main/docs/design/vllm/vllm-integration-kv-cache.md">Neuron/vLLM connector</a> documents a per-layer KV interface, not production Trainium4 refill performance.</td></tr>
-            <tr><th scope="row">Microsoft Maia / Azure</th><td><a href="https://techcommunity.microsoft.com/blog/azureinfrastructureblog/deep-dive-into-the-maia-200-architecture/4489312">Maia 200</a> 272 MB SRAM + 216 GB HBM3e / 7 TB/s，Ethernet/ATL scale-up.</td><td>This is hardware evidence for a programmable SRAM–HBM data path. It does not establish a common DRAM or SSD tier for all Azure or MAI requests.</td></tr>
-            <tr><th scope="row">Meta MTIA</th><td><a href="https://engineering.fb.com/2026/08/24/networking-traffic/mtia-300-meta-training-chip-built-in-nics/">MTIA 300</a>: 216 GB HBM3e. The <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/meta-mtia/hw-architecture.md">corpus</a> distinguishes earlier LPDDR versions from later HBM designs.</td><td>Meta positions MTIA 300 primarily as a training chip for recommendation and ranking. MTIA memory specifications and Meta's HiCache buffer-mode measurements on a B200 are separate evidence, not one benchmark.</td></tr>
-            <tr><th scope="row">Intel Gaudi / GPU D-series</th><td><a href="https://www.intel.com/content/www/us/en/newsroom/news/vision-2024-gaudi-3-ai-accelerator.html">Gaudi 3</a>: 128 GB / 3.7 TB/s with integrated RoCE. <a href="https://www.intel.com/content/www/us/en/newsroom/news/artificial-intelligence/intel-accelerates-open-infrastructure-agentic-ai-era.html">Crescent Island</a> takes a different, LPDDR-first approach to capacity.</td><td>A vendor's training and inference products may use different memory. Record Intel model results separately from KV transfer measurements.</td></tr>
-            <tr><th scope="row">Huawei Ascend / CloudMatrix</th><td>The <a href="https://arxiv.org/html/2506.12708v2#S3.SS5.SSS2">CloudMatrix384 v2 report</a> describes 384 Ascend 910C devices, 192 Kunpeng CPUs, and about 49.2 TB of aggregate device memory (128 GB per NPU). <a href="https://www.huawei.com/en/news/2026/3/mwc-superpod-ai">Atlas 950 SuperPoD</a> is a different generation.</td><td>UnifiedBus connects multiple nodes into a large low-latency domain. CloudMatrix disaggregated serving and layer-first refill have separate supporting evidence. Do not reuse 910C memory, scale, or performance figures for the 950/960.</td></tr>
-            <tr><th scope="row">Alibaba T-Head / Baidu Kunlun</th><td><a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/alibaba-t-head/hw-architecture.md">Zhenwu M890 / Panjiu AL128</a>: The corpus lists 144 GB of device memory and 800 GB/s of scale-up bandwidth. <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/kunlunxin/hw-architecture.md">Kunlun P800 / M100</a> are separate XPU generations.</td><td>Marketing language does not establish the M890's memory technology, and its 800 GB/s figure is not HBM bandwidth. Do not reuse P800 specs for newer Kunlun models without published evidence. <a href="https://github.com/PaddlePaddle/Paddle/releases">Paddle's XPU support</a> and Alibaba's commercial KVCacheStore are also separate evidence.</td></tr>
-            <tr><th scope="row">China's GPU / NPU ecosystem</th><td><a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/muxi/hw-architecture.md">MetaX MXC600</a>: 144 GB HBM3e / 3.6 TB/s. Other vendors include <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/biren/hw-architecture.md">Biren</a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/mthreads/hw-architecture.md">Moore Threads</a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/hygon-dcu/hw-architecture.md">Hygon</a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/cambricon/hw-architecture.md">Cambricon</a>, and <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/enflame/hw-architecture.md">Enflame</a>.</td><td>Where available, distinguish vendor specs from archive sources. A chip debut, a purchasable server, a collective-communication domain, and a measured KV platform are different milestones. Leave flagship capacity and KV scheduling unspecified when the evidence is missing.</td></tr>
-            <tr><th scope="row">SRAM-first: Cerebras / Groq / 3SR</th><td>WSE-3: 44 GB / 21 PB/s aggregate on-wafer. <a href="https://www.nvidia.com/en-eu/data-center/lpx/">Groq LP30</a>: 500 MB / 150 TB/s, with about 128 GB of SRAM and 12 TB DDR5 per LPX rack. See the earlier section for 3SR.</td><td>Weights and active context compete for SRAM. LPX's DDR5 does not establish the same CXL arrangement as 3SR. <a href="https://developer.nvidia.com/blog/how-the-nvidia-vera-rubin-platform-is-solving-agentic-ais-scale-up-problem/">Rubin/LPX</a> can also divide GPU attention from expert compute on SRAM.</td></tr>
-            <tr><th scope="row">SambaNova / Tenstorrent / IBM</th><td><a href="https://sambanova.ai/products/rdu-ai-chips">SambaNova SN40</a>: SRAM, 64 GB HBM2e, and a DDR capacity tier. <a href="https://docs.tenstorrent.com/tt-vscode-toolkit/step-zero/">Blackhole p150</a>: Distributed SRAM and about 32 GB GDDR6. <a href="https://research.ibm.com/publications/spyre-an-inference-optimized-scalable-ai-accelerator-for-enterprise-workloads">IBM Spyre</a> uses LPDDR5, <a href="https://www.ibm.com/docs/en/systems-hardware/zsystems/9175-ME1?topic=introduction-spyre-accelerator">up to 128 GB per card</a>.</td><td>SambaNova explicitly identifies HBM as the location for active weights and hot KV. The others' scratchpad and LPDDR capacity only establish where data could fit. Compare explicit copy, NoC, PCIe, or Ethernet costs rather than lumping them together as HBM.</td></tr>
-            <tr><th scope="row">Near-memory, non-HBM, and custom chips</th><td><a href="https://d-matrix.ai/pdf/d-Matrix-Corsair-Product-Brief-FINAL.pdf">d-Matrix Corsair</a> lists 150 TB/s for on-chip performance memory and up to 256 GB for capacity memory. <a href="https://www.qualcomm.com/data-center/products/qualcomm-dragonfly-ai250">Qualcomm AI250</a> advertises 768 GB per card and 133 TB/s <em>effective</em>. <a href="https://openai.com/index/jalapeno-first-results/">OpenAI/Broadcom Jalapeño</a> has vendor-published measurements.</td><td>Estimated effective near-memory bandwidth is not directly comparable to peak HBM interface bandwidth. Validated silicon is not the same as volume deployment. Jalapeño's published inference measurements do not tell us the capacities of its private KV tiers.</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p><strong>An alternative is to move computation toward the KV rather than move the KV back to the accelerator.</strong> <a href="https://arxiv.org/abs/2403.00579">NeuPIMs (ASPLOS 2024)</a> assigns bandwidth-sensitive decode attention and compute-intensive operators to PIM and NPU, respectively. <a href="https://arxiv.org/abs/2502.07578">CENT (ASPLOS 2025)</a> studies connecting multiple PIM devices by CXL for LLM inference. Evaluate request parallelism, bank and channel allocation, cross-device reductions, and end-to-end scheduling. A PIM operator's peak is not standard CXL read bandwidth, and prototype numbers are not deployed KV-tier measurements.</p>
+      <h2 id="measure">What would I measure first?</h2>
+      <p>I’d replay the same questions three ways, with no prefix cache, with the prefix pinned in HBM, and with it restored from the candidate tier. The first two runs put a price on the work that a hit can save. For the third run I’d record when each layer’s pages arrive and when its attention kernel would otherwise be ready. Early pages consume space. Late pages make the user wait.</p>
+      <p>Then I’d repeat the replay at the expected arrival rate, including the writes needed to keep the cache warm. I’d track the 99th percentile of time to first token, the gaps between generated tokens and the number of requests per second that meet both latency targets. Recomputing a prefix can win for one user and still occupy a GPU that several other users need.</p>
+      <p>For the two questions about the lock, I’d start by asking how long the second request will wait in the storage queue. At 8 GiB/s, just 65 ms of extra waiting before the first read would erase the entire gain from that 32K-token hit.</p>
 
-      <h2 id="datacenters">4. Data center topology: The path matters as much as the storage medium</h2>
-      <p>First identify where KV resides, then trace which endpoints communicate. Local host-to-device transfers might use PCIe, CXL-related links, or a Grace–GPU interconnect. The same SSD could serve one machine, a shared pod cache, or a broader persistent-storage system. A storage tier label alone does not tell you which network a read will traverse.</p>
-      <figure class="tech-figure" id="fig-fabric-boundaries">
-        <strong class="fig-title">Two bandwidth budgets for the same KV, depending on which endpoints communicate</strong>
-        <div class="fig-pair">
-          <div class="fig-node">
-            <b>Scale-up · Within a model-parallel domain</b>
-            <div class="fig-strip"><span>Compute shard A</span><span>Compute shard B</span></div>
-            <div class="fig-note">Example intra-domain interconnects</div>
-            NVLink, UALink, NeuronLink, TPU ICI, or Ascend UB
-            <div class="fig-band">Measure traffic and contention between shards.</div>
-          </div>
-          <div class="fig-node">
-            <b>Scale-out · Between domains</b>
-            <div class="fig-strip"><span>Inference group</span><span>Remote group or pool</span></div>
-            <div class="fig-note">Example inter-domain networks</div>
-            Ethernet / RoCE, InfiniBand, EFA, or DCN
-            <div class="fig-band">Measure end-to-end P/D handoff or refill from a shared pool.</div>
-          </div>
-        </div>
-        <figcaption><b>Figure 6</b> A communication domain need not coincide with a rack. Aggregate intra-domain bandwidth does not predict remote read throughput for one client.</figcaption>
-      </figure>
-      <div class="post-table-scroll" role="region" aria-label="Data center KV paths and deployment evidence" tabindex="0">
-        <table class="post-table">
-          <caption>From same-machine bypasses to independently scalable remote pools</caption>
-          <thead><tr><th scope="col">Topology</th><th scope="col">Representative sources</th><th scope="col">Capacity, transfer, or scheduling evidence</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Reference rack + pod context appliance</th><td><a href="https://docs.nvidia.com/reference-architectures/vera-rubin-nvl72-ai-factory/system-hardware">Vera Rubin NVL72</a> and <a href="https://docs.nvidia.com/reference-architectures/vera-rubin-nvl72-ai-factory/workload-specific-cluster-extensions">BlueField-4 / CMX</a></td><td>The 72-GPU rack compute domain is separate from a shared G3.5 context tier. Dynamo/NIXL handles block location and transfers. The 216 TB/s figure is the aggregate switched NVLink bandwidth for the reference rack, not the read rate available to a CMX client.</td></tr>
-            <tr><th scope="row">GPU / ASIC + Ethernet</th><td><a href="https://www.amd.com/en/products/rackscale-solutions/helios.html">AMD Helios UALoE</a>; <a href="https://www.intel.com/content/www/us/en/products/details/processors/ai-accelerators/gaudi.html">Gaudi 3 RoCE</a>; <a href="https://techcommunity.microsoft.com/blog/azureinfrastructureblog/deep-dive-into-the-maia-200-architecture/4489312">Azure Maia ATL</a></td><td>The 72-GPU Helios rack is rated for up to 260 TB/s aggregate scale-up. Using Ethernet in both places does not make model parallelism and storage traffic share a performance budget. Measure injection bandwidth per tray, bisection bandwidth across racks, mixed-traffic QoS, and remote KV refill throughput separately.</td></tr>
-            <tr><th scope="row">ASIC pod + DMA/DCN + shared storage</th><td><a href="https://cloud.google.com/blog/topics/ai-infrastructure/introducing-tpu-sync-fast-kv-cache-and-weight-transfer-on-tpu">Google TPU Sync</a>, <a href="https://cloud.google.com/blog/topics/developers-practitioners/scaling-llm-inference-multi-node-kv-cache-offloading-with-gke-managed-lustre">GKE + Managed Lustre</a></td><td>TPU Sync preserves the original tile layout and uses direct DMA between HBM and pinned host memory, with SSD or Lustre behind it. Ironwood reports up to about 223 GB/s for per-host D2H/H2D transfers and up to about 192 Gb/s for DCN. These are different paths. The GKE/llm-d shared-Lustre example is separate, not a full diagram of Gemini's internal deployment.</td></tr>
-            <tr><th scope="row">Supernode with memory semantics</th><td><a href="https://arxiv.org/abs/2508.02520">Huawei xDeepServe/CloudMatrix384</a> and <a href="https://arxiv.org/abs/2612.05370">Layer-first Prefix KV Cache Loading</a></td><td>xDeepServe reports UB/XCCL and disaggregation for P/D and MoE–attention. The separate layer-first preprint lays out host KV by layer, loads the first one early, and overlaps subsequent loads with compute. For Qwen3-32B with eight-way tensor parallelism and a 6,912-token prefix, warm-start P50 TTFT was 11.4% lower than bulk SDMA; this is not a pod-wide result. <a href="https://www.huawei.com/en/news/2026/9/hc-wang-keynote">TaiShan/Atlas and a dedicated KV cluster</a> are a separate follow-on.</td></tr>
-            <tr><th scope="row">Commercial shared KV services</th><td><a href="https://help.aliyun.com/en/kvcachestore/product-overview/what-is-kvcachestore">Alibaba Cloud KVCacheStore</a>, <a href="https://github.com/alibaba/tair-kvcache">Tair KVCache</a>, <a href="https://aws.amazon.com.cdn.amazon.com/blogs/storage/accelerate-inference-with-kv-cache-tiering-on-aws/">AWS storage options</a></td><td>Alibaba advertises up to 40 GB/s per client, instances from 300 TiB to 100 PiB, batching, and user-space zero copy. These are product specs, not Qwen4 measurements. AWS's shared-storage tier using Lustre is separate from the local CXL pool for 3SR.</td></tr>
-            <tr><th scope="row">Cluster caching and selective offload across engines</th><td><a href="https://github.com/taco-project/FlexKV">Tencent TACO FlexKV</a>, <a href="https://github.com/vllm-project/aibrix/tree/main/python/aibrix_kvcache">AIBrix</a>, <a href="https://arxiv.org/abs/2602.21548">DeepSeek DualPath</a></td><td>FlexKV offers CPU/SSD paths for vLLM and SGLang. AIBrix can offload selectively based on access frequency and distinguishes thread/TP sharding from storage layout. When the prefill storage network is busy, DualPath uses decode-side storage ingress and sends data back over the compute network via RDMA. These are documented data paths, not a uniform local topology for every Hy4, Doubao, or DeepSeek deployment.</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p>At rack and facility scale, count NIC queues, storage clients, and switch bandwidth per P/D inference group. Check whether those resources are shared with expert all-to-all, training traffic, or recovery, and whether SSD nodes can scale independently for capacity and endurance. The <a href="https://arxiv.org/html/2609.26829">AI-datacenter paper</a> and <a href="https://www.opencompute.org/projects/strategic-initiatives/open-data-centers-for-ai/">OCP Open Data Center</a> primary sources also point to constraints such as liquid cooling, power, and how many racks can actually run. Buying a SKU with a large HBM footprint does not give you an equally large low-latency KV domain.</p>
-
-      <h2 id="literature">5. Related systems: From single-host paging to cross-node sharing</h2>
-      <div class="post-table-scroll" role="region" aria-label="KV management and scheduling systems" tabindex="0">
-        <table class="post-table">
-          <caption>Main contributions and the paths they optimize</caption>
-          <thead><tr><th scope="col">Approach</th><th scope="col">Representative work</th><th scope="col">How it reduces computation or data movement</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Allocation and prefix sharing</th><td><a href="https://arxiv.org/abs/2309.06180">vLLM/PagedAttention</a>, <a href="https://www.lmsys.org/blog/2024-01-17-sglang/">SGLang/RadixAttention</a></td><td>Paging and shared prefixes reduce allocation waste and repeated prefill. They do not automatically add HBM capacity.</td></tr>
-            <tr><th scope="row">Disaggregated P/D and shared pools</th><td><a href="https://arxiv.org/abs/2401.09670">DistServe</a>, <a href="https://arxiv.org/abs/2311.18677">Splitwise</a>, <a href="https://www.usenix.org/conference/fast25/presentation/qin">Mooncake (FAST 2025)</a></td><td>Schedule prefill and decode for different objectives. Mooncake combines spare DRAM, SSD, and RDMA into a shared KV pool, routes by prefix reuse and load, and sheds load early when necessary.</td></tr>
-            <tr><th scope="row">General host and storage tiering</th><td><a href="https://www.sglang.io/blog/hicache">SGLang HiCache</a>, <a href="https://vllm.ai/blog/2026-09-10-tiered-kv-offloading">vLLM native offloading</a>, <a href="https://arxiv.org/abs/2510.09665">LMCache</a>, <a href="https://docs.dynamo.nvidia.com/dynamo/components/kvbm">Dynamo KVBM/NIXL</a></td><td>A conventional host cache retains reusable entries. vLLM's host-centric design stages data at the host first, then propagates it asynchronously to a filesystem, object store, or peer. A transport library supplies the data plane, not the admission and eviction policy.</td></tr>
-            <tr><th scope="row">Active sparse decode</th><td><a href="https://www.usenix.org/conference/osdi24/presentation/lee">InfiniGen (OSDI 2024)</a>, <a href="https://arxiv.org/abs/2608.07009">HiSparse</a>, <a href="https://arxiv.org/abs/2609.36938">Janus</a></td><td>Fetch only what one layer needs instead of offloading and reloading the entire history. InfiniGen previews the next layer. HiSparse keeps the full history in DRAM and a small hot cache on the GPU. Janus uses SSD and speculative prefetching for misses.</td></tr>
-            <tr><th scope="row">SSD data paths and retention policies</th><td><a href="https://arxiv.org/abs/2605.03375">Tutti</a>, <a href="https://arxiv.org/abs/2610.38355">FlatCake</a>, <a href="https://arxiv.org/abs/2610.31169">SARIA</a>, <a href="https://vllm.ai/blog/2026-11-23-skip-the-dram-tier">MoRI UMBP</a></td><td>These approaches redesign SSD data and control paths, avoid requiring a fixed DRAM/SSD hierarchy, choose whether to write or reload per session, or use NVMe as the main capacity tier. Skipping the DRAM cache is not the same as removing DRAM from the physical path.</td></tr>
-            <tr><th scope="row">Capacity pools and deadlines</th><td><a href="https://arxiv.org/abs/2612.13607">TraCT (CXL)</a>, <a href="https://noohi.org/publications/TENURE/tenure-paper.pdf">TENURE (SoCC 2026)</a>, <a href="https://arxiv.org/abs/2603.08739">Kareto</a></td><td>These systems study shared-memory transfers, deadline-based residency, and sizing tiers for a workload. Their platform measurements do not establish universal CXL or NVMe specs.</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p>In industry, <a href="https://developer.nvidia.com/blog/introducing-NVIDIA-bluefield-4-powered-inference-context-memory-storage-platform-for-the-next-frontier-of-ai/">NVIDIA BlueField-4/CMX</a> proposes a shared context tier (G3.5) within a pod, separate from more durable object or file storage. The <a href="https://aws.amazon.com.cdn.amazon.com/blogs/storage/accelerate-inference-with-kv-cache-tiering-on-aws/">AWS Storage tiering guide</a> covers paths from Trainium HBM to shared backends such as FSx for Lustre, not the 3SR CXL pool. These are ways to scale capacity independently, not reasons to put SSD on every model's per-token decode path. <a href="https://arxiv.org/abs/2402.02750">KIVI</a> and <a href="https://arxiv.org/abs/2401.18079">KVQuant</a> instead reduce the number of bytes to move, a largely independent optimization.</p>
-      <p>Hosted APIs expose some cache behavior. <a href="https://developers.openai.com/api/docs/guides/prompt-caching">OpenAI</a> describes GPU-local storage and prefix routing. The <a href="https://docs.cloud.google.com/gemini/platform/resources/zero-data-retention">Gemini platform</a> says some models can extend implicit KV caching from memory to persistent storage. <a href="https://platform.claude.com/docs/en/build-with-claude/prompt-caching">Claude</a> documents how to control cache boundaries and TTL. These sources explain whether and how long a prefix can be reused; they are not enough to draw the vendors' GPU, DRAM, and SSD scheduling topologies.</p>
-
-      <h2 id="policy">6. What does the scheduler actually decide?</h2>
-      <ol>
-        <li><strong>Which prefixes should go to the slow tier?</strong> A one-off prefix that is cheap to recompute need not be written to disk. Long multi-turn agent prefixes, shared system prompts, and costly intermediate state are stronger candidates. Compare expected compute savings against write, readback, occupancy, and endurance costs. Compare write-through, write-back, selective write-through, and no writes—not just LRU.</li>
-        <li><strong>Where and when should data be read?</strong> Weigh the compute saved by a hit against added queueing, then choose a worker using KV locality, worker load, and link congestion. Prefix keys generally bind model version, adapter, positions and layout, and isolation domain. Recompute cheap misses. Prefetch expensive long prefixes asynchronously within a deadline, and allocate GPU pages at admission so they do not sit idle.</li>
-        <li><strong>Which pages stay, and which can be evicted?</strong> Protect active pages needed next with reference counts, pinning, or leases. Evict between-turn pages using TTL, expected reuse, recomputation cost, and size. Release the source replica only after migration is acknowledged. Consider hotness and recomputation cost separately so a burst of long prompts does not evict every hot page used by short requests.</li>
-        <li><strong>How early should prefetch start?</strong> Prefetch by layer or page, coalesce contiguous I/O, and budget concurrency by read/write priority. Drop low-value prefetches or background writes under congestion. If a layer needs data in 100 μs, a 200 μs tail read is too late even when average throughput is high. P/D handoff also needs compatible shard layouts, or explicit reshuffling or layer-by-layer transfer.</li>
-        <li><strong>What if a slow tier fails?</strong> Account for timeouts, cancellation, idempotency, and cache invalidation. If a prefix can be recomputed, fall back to local computation so the request can finish. Use isolated namespaces and clear retention periods in pools containing user context.</li>
+      <h2 id="references">References</h2>
+      <ol class="kv-references">
+        <li id="ref-sglang">Lianmin Zheng et al. <a href="https://arxiv.org/abs/2312.07104">SGLang: Efficient Execution of Structured Language Model Programs</a>. NeurIPS, 2024.</li>
+        <li id="ref-gqa">Joshua Ainslie et al. <a href="https://aclanthology.org/2023.emnlp-main.298/">GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints</a>. EMNLP, 2023.</li>
+        <li id="ref-flash">Tri Dao et al. <a href="https://arxiv.org/abs/2205.14135">FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness</a>. NeurIPS, 2022.</li>
+        <li id="ref-paged">Woosuk Kwon et al. <a href="https://arxiv.org/abs/2309.06180">Efficient Memory Management for Large Language Model Serving with PagedAttention</a>. SOSP, 2023.</li>
+        <li id="ref-lmcache">Yuhan Liu et al. <a href="https://arxiv.org/abs/2510.09665">LMCache: An Efficient KV Cache Layer for Enterprise-Scale LLM Inference</a>. arXiv, 2025. See §5.2 and Figure 15.</li>
+        <li id="ref-mooncake">Ruoyu Qin et al. <a href="https://www.usenix.org/system/files/fast25-qin.pdf">Mooncake: Trading More Storage for Less Computation — A KVCache-centric Architecture for Serving LLM Chatbot</a>. FAST, 2025. See Algorithm 1 and Figure 5.</li>
+        <li id="ref-cachegen">Yuhan Liu et al. <a href="https://arxiv.org/abs/2310.07240">CacheGen: KV Cache Compression and Streaming for Fast Large Language Model Serving</a>. arXiv, 2024 revision. See §5.3.</li>
+        <li id="ref-mflashkv">Weiqi Xu et al. <a href="https://arxiv.org/abs/2612.09588">MFlashKV: LLM Model and Storage Infrastructure Co-Design for High-Performance Sparse Attention Serving</a>. arXiv, 2026. See Figures 7 and 15.</li>
       </ol>
-
-      <h2 id="evaluation">7. When is a DRAM cache worth keeping?</h2>
-      <p>Estimate the cost of restoring a prefix by adding nonoverlapping stages: <code>queuing + metadata lookup + bytes / effective end-to-end bandwidth + decoding or layout conversion</code>. If the measured throughput already includes a stage, do not count it twice. Subtract the time actually hidden behind compute or request queuing. The remainder is the added wait before the first token.</p>
-      <figure class="tech-figure" id="fig-prefix-refill">
-        <strong class="fig-title">Transfer time for the same 4 GiB prefix</strong>
-        <div class="fig-bars">
-          <div>
-            <b>25 GB/s</b><span>about 172 ms</span> <span class="fig-track" aria-hidden="true"><span style="--fraction: 20%"></span></span>
-          </div>
-          <div>
-            <b>5 GB/s</b><span>about 859 ms</span> <span class="fig-track" aria-hidden="true"><span style="--fraction: 100%"></span></span>
-          </div>
-        </div>
-        <div class="fig-note">4 GiB = 4 × 2³⁰ bytes, or roughly 4.295 GB. Both bars start from zero and their lengths are proportional to time.</div>
-        <figcaption><b>Figure 7</b> Using the assumed effective bandwidths, excluding queuing and reordering. One-fifth the bandwidth means five times the transfer time.</figcaption>
-      </figure>
-      <p>Even an 859 ms transfer can be worthwhile if most of it overlaps queuing. Compare end-to-end TTFT and system load when choosing to read or recompute. For an active decode history in a slow tier, measure miss bytes, IOPS, and tail stalls per step. An average hit rate is not sufficient for either decision.</p>
-      <p>For evaluation, I would increase concurrency until the working set exceeds HBM and then DRAM. Plot throughput and P99 latency, and report logical bytes per request, actual resident and transferred bytes by tier, read and write amplification, recomputation rate, per-drive DWPD, TTFT, TPOT, and SLO goodput. Compare at least all-HBM, DRAM as cache, DRAM for staging only, and recomputation on an SSD miss. <strong>Keeping a DRAM cache is worthwhile when it retains more pages that will be reused soon. When it mostly mirrors HBM or squeezes out buffers needed for urgent reads, give the space to staging instead.</strong></p>
-
-      <h2 id="corpus">Appendix: The 50 AI-datacenter hardware entries</h2>
-      <p>This index follows the categories and entries in the <a href="https://github.com/Yufeng98/AI-datacenter#chips-investigated-50">repository README</a>, checked on December 14, 2026. It is a starting point for verifying memory, interfaces, and quality of evidence. Not all 50 entries have production LLM KV data; some are research prototypes, accelerators for other tasks, or discontinued designs.</p>
-      <ul>
-        <li><strong>GPU (8)</strong>: <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/nvidia-gpu/summary.md"><code>nvidia-gpu</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/amd-gpu/summary.md"><code>amd-gpu</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/biren/summary.md"><code>biren</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/hygon-dcu/summary.md"><code>hygon-dcu</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/muxi/summary.md"><code>muxi</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/mthreads/summary.md"><code>mthreads</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/tianshu-zhixin/summary.md"><code>tianshu-zhixin</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/xiwang/summary.md"><code>xiwang</code></a>.</li>
-        <li><strong>NPU (16)</strong>: <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/google-tpu/summary.md"><code>google-tpu</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/aws-neuron/summary.md"><code>aws-neuron</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/huawei-ascend/summary.md"><code>huawei-ascend</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/intel-gaudi/summary.md"><code>intel-gaudi</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/microsoft-maia/summary.md"><code>microsoft-maia</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/qualcomm/summary.md"><code>qualcomm</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/cambricon/summary.md"><code>cambricon</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/alibaba-t-head/summary.md"><code>alibaba-t-head</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/kunlunxin/summary.md"><code>kunlunxin</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/furiosa/summary.md"><code>furiosa</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/sophgo/summary.md"><code>sophgo</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/vastaitech/summary.md"><code>vastaitech</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/tecorigin/summary.md"><code>tecorigin</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/stream-computing/summary.md"><code>stream-computing</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/tesla-fsd/summary.md"><code>tesla-fsd</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/openai-broadcom/summary.md"><code>openai-broadcom</code></a>.</li>
-        <li><strong>Spatial dataflow (16)</strong>: <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/tenstorrent/summary.md"><code>tenstorrent</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/meta-mtia/summary.md"><code>meta-mtia</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/graphcore/summary.md"><code>graphcore</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/tesla-dojo/summary.md"><code>tesla-dojo</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/cerebras/summary.md"><code>cerebras</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/ibm-spyre/summary.md"><code>ibm-spyre</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/enflame/summary.md"><code>enflame</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/preferred-networks-mn-core/summary.md"><code>preferred-networks-mn-core</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/esperanto/summary.md"><code>esperanto</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/pezy/summary.md"><code>pezy</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/sambanova/summary.md"><code>sambanova</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/rebellions-atom/summary.md"><code>rebellions-atom</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/tsingmicro/summary.md"><code>tsingmicro</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/nextsilicon-maverick/summary.md"><code>nextsilicon-maverick</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/groq/summary.md"><code>groq</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/etched-sohu/summary.md"><code>etched-sohu</code></a>.</li>
-        <li><strong>In-memory / near-memory computing (6)</strong>: <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/d-matrix/summary.md"><code>d-matrix</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/sk-hynix-aim/summary.md"><code>sk-hynix-aim</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/samsung-aquabolt-pim/summary.md"><code>samsung-aquabolt-pim</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/mythic/summary.md"><code>mythic</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/untether-ai/summary.md"><code>untether-ai</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/rain-ai/summary.md"><code>rain-ai</code></a>.</li>
-        <li><strong>Optical compute / interconnect (3)</strong>: <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/lightmatter/summary.md"><code>lightmatter</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/q-ant/summary.md"><code>q-ant</code></a>, <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/luminous/summary.md"><code>luminous</code></a>.</li>
-        <li><strong>Neuromorphic (1)</strong>: <a href="https://github.com/Yufeng98/AI-datacenter/blob/main/chips/spinncloud-spinnaker2/summary.md"><code>spinncloud-spinnaker2</code></a>.</li>
-      </ul>
     </article>
   </main>
 
-  <footer class="site-footer" lang="en">
-    Banner: <a href="https://commons.wikimedia.org/wiki/File:NOIRLab_HQ_Server_Racks_(6V6A0395-CC).jpg">NOIRLab HQ Server Racks</a> by NOIRLab/NSF/AURA/T. Slovinský, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, cropped
-  </footer>
+  <footer class="site-footer">&copy; <span id="copyright-year">2026</span> Yufeng Gu</footer>
+  <script src="/copyright.js"></script>
 
 
 </body></html>

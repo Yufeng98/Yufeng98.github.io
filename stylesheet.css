@@ -168,7 +168,7 @@
   --venue-bg: #eef3fb;     /* link blue on it: 5.64:1 */
   --award: #a4262c;        /*  7.26:1 */
   --bar-bg: #fff;          /* opaque: no text ghosting through the sticky bar */
-  --bar-h: 57px;           /* 8 + 40 + 8 padding/button + 1 px border */
+  --bar-h: 77px;
 
   --serif: "Source Serif 4", "Source Serif Pro", "Source Serif 4 Fallback", "Source Serif 4 Fallback DejaVu", Georgia, serif;
   --sans: "Source Sans 3", "Source Sans Pro", "Source Sans 3 Fallback", "Source Sans 3 Fallback Roboto", "Source Sans 3 Fallback DejaVu", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
@@ -236,7 +236,7 @@ strong {
 
 .hero {
   position: relative;
-  height: clamp(180px, 22vw, 300px);
+  height: clamp(77px, 12vw, 240px);
   overflow: hidden;
   background: #0b0f17;
   isolation: isolate;
@@ -252,34 +252,9 @@ strong {
   object-position: 50% 50%;
 }
 
-.hero::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg,
-      rgba(8, 12, 20, .30) 0%,
-      rgba(8, 12, 20, .45) 50%,
-      rgba(8, 12, 20, .62) 100%);
-}
+/* ---------- navigation ---------- */
 
-.hero h1 {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: clamp(18px, 3vw, 40px);
-  z-index: 1;
-  margin: 0;
-  padding: 0 16px;
-  text-align: center;
-  font: 600 clamp(36px, 4.2vw, 56px)/1.1 var(--serif);
-  letter-spacing: -0.01em;
-  color: #fff;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, .5);
-}
-
-/* ---------- section buttons ---------- */
-
-.sections {
+.home-header {
   position: sticky;
   top: 0;
   z-index: 10;
@@ -287,61 +262,125 @@ strong {
   border-bottom: 1px solid var(--rule);
 }
 
-.sections ul {
-  max-width: 920px;
-  margin: 0 auto;
-  padding: 8px 16px;
-  list-style: none;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
+.home {
+  --award: #ff0000;
 }
 
-.sections li {
+.home-header .wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  min-height: calc(var(--bar-h) - 1px);
+}
+
+.site-name {
+  color: var(--ink);
+  margin: 0;
+  font: 600 clamp(32px, 4.8vw, 40px)/1.1 var(--serif);
+  letter-spacing: -0.01em;
+}
+
+.site-name a {
+  color: inherit;
+}
+
+.home-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: clamp(14px, 2.3vw, 24px);
+  font-size: clamp(16px, 2vw, 18px);
+  font-weight: 600;
+}
+
+.home-nav a {
+  padding-block: 8px;
+  color: var(--ink);
+}
+
+.home-nav a[aria-current],
+.home-nav a:hover {
+  color: var(--link);
+}
+
+.nav-toggle {
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  padding: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.nav-toggle span,
+.nav-toggle span::before,
+.nav-toggle span::after {
+  display: block;
+  height: 2px;
+  background: currentColor;
+}
+
+.nav-toggle span {
   position: relative;
 }
 
-.sections a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 40px;
-  padding: 0 18px;
-  border: 1px solid var(--chip-border);
-  border-radius: 999px;
-  background: #fff;
-  color: var(--ink);
-  font: 600 15px/1 var(--sans);
-  text-decoration: none;
-  white-space: nowrap;
-  transition: color .15s, border-color .15s, background-color .15s;
-}
-
-.sections a:hover {
-  color: var(--link);
-  border-color: var(--link);
-  background: var(--chip-bg);
-  text-decoration: none;
-}
-
-.sections a:active {
-  background: var(--venue-bg);
-}
-
-/* divider between in-page anchors and CV / Blogs / Misc */
-.sections li.off-page {
-  margin-left: 17px;
-}
-
-.sections li.off-page::before {
+.nav-toggle span::before,
+.nav-toggle span::after {
   content: "";
   position: absolute;
-  left: -13px;
-  top: 10px;
-  width: 1px;
-  height: 20px;
-  background: var(--chip-border);
+  inset-inline: 0;
+}
+
+.nav-toggle span::before {
+  transform: translateY(-7px);
+}
+
+.nav-toggle span::after {
+  transform: translateY(7px);
+}
+
+.nav-toggle[aria-expanded="true"] span {
+  background: transparent;
+}
+
+.nav-toggle[aria-expanded="true"] span::before {
+  transform: rotate(45deg);
+}
+
+.nav-toggle[aria-expanded="true"] span::after {
+  transform: rotate(-45deg);
+}
+
+.nav-toggle:not([hidden]) + .home-nav {
+  position: absolute;
+  top: 100%;
+  right: 16px;
+  display: block;
+  width: min(210px, 100% - 32px);
+  max-height: calc(100dvh - var(--bar-h) - 12px);
+  overflow-y: auto;
+  background: var(--bar-bg);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
+}
+
+.nav-toggle:not([hidden])[aria-expanded="false"] + .home-nav {
+  display: none;
+}
+
+.nav-toggle:not([hidden]) + .home-nav a {
+  display: block;
+  padding: 10px 20px;
+}
+
+.nav-toggle:not([hidden]) + .home-nav a:hover,
+.nav-toggle:not([hidden]) + .home-nav a:focus-visible {
+  background: var(--chip-bg);
 }
 
 /* ---------- page column ---------- */
@@ -363,20 +402,34 @@ strong {
 }
 
 .bio {
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 17px;
   line-height: 1.55;
 }
 
 .links {
-  margin: 0;
-  text-align: left;
-  text-wrap: balance;
-  font-size: 16px;
+  display: flex;
+  justify-content: center;
+  margin: 8px 0 0;
 }
 
 .links a {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 23px;
+  text-decoration: none;
+}
+
+.mentoring {
+  margin: 14px 0 0;
+  text-align: center;
+}
+
+.mentoring a {
   font-weight: 600;
+  text-decoration: underline;
 }
 
 .sep {
@@ -385,7 +438,8 @@ strong {
 
 .intro-photo {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
 }
 
 .photo {
@@ -456,32 +510,49 @@ ul ul {
 /* ---------- research ---------- */
 
 .research-topics {
-  padding-left: 22px;
-  margin-top: 4px;
+  list-style: none;
+  margin-top: 10px;
+  padding: 0;
 }
 
 .research-topics > li {
-  margin-bottom: 6px;
+  border-top: 1px solid var(--rule);
 }
 
-.research-topics > li:last-child {
-  margin-bottom: 0;
+/* The News divider also closes the last research topic. */
+#research + #news {
+  margin-top: 0;
 }
 
-.research-topics > li > b {
+.research-topics summary {
+  padding: 9px 0;
+  font-size: 17px;
   font-weight: 600;
+  cursor: pointer;
 }
 
-.research-topics ul {
-  padding-left: 22px;
+.research-topics summary::marker {
+  color: var(--link);
 }
 
-.research-topics ul li {
-  font-size: 16px;
+.research-topics summary:hover {
+  text-decoration: underline;
+}
+
+.research-topic-content {
+  padding: 0 0 9px 18px;
+}
+
+.research-topic-content ul {
+  margin-top: 0;
+  padding-left: 20px;
+}
+
+.research-topic-content li {
   line-height: 1.5;
 }
 
-.research-topics ul li::marker {
+.research-topic-content li::marker {
   color: #8c959f;
 }
 
@@ -515,6 +586,27 @@ ul ul {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.news-archive {
+  margin-top: 6px;
+}
+
+.news-archive summary {
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--link);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.news-archive summary:hover {
+  text-decoration: underline;
+}
+
+.news-archive[open] .news-expand,
+.news-archive:not([open]) .news-collapse {
+  display: none;
 }
 
 /* ---------- publications ---------- */
@@ -579,7 +671,6 @@ u b {
   height: 18px;
 }
 
-/* award text (was inline color:red, 4.00:1) */
 .award {
   color: var(--award);
   font-weight: 600;
@@ -592,6 +683,19 @@ u b {
 
 .award .fa-award {
   margin-right: 2px;
+}
+
+.deployment {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--link);
+  font-weight: 600;
+}
+
+.deployment .fa-meta {
+  font-size: 0.8em;
+  color: #0866ff;
 }
 
 /* ---------- awards, talks, teaching, services ---------- */
@@ -662,43 +766,15 @@ em {
   }
 }
 
-/* ---------- phones: one sticky row of buttons ---------- */
+@media (max-width: 700px) {
+  :root {
+    --bar-h: 65px;
+  }
+}
+
+/* ---------- phones ---------- */
 
 @media (max-width: 600px) {
-  :root {
-    --bar-h: 53px;         /* 6 + 40 + 6 padding/button + 1 px border */
-  }
-
-  .sections ul {
-    flex-wrap: nowrap;
-    justify-content: space-between;
-    gap: 2px;              /* minimum; space-between spreads the rest */
-    padding: 6px 8px;
-  }
-
-  .sections a {
-    width: auto;
-    min-width: 40px;
-    height: 40px;
-    padding: 0 9px;
-    border: 0;
-    border-radius: 8px;
-    background: var(--chip-bg);
-    font-size: 14px;
-  }
-
-  .sections a:hover {
-    background: var(--venue-bg);
-  }
-
-  .sections li.off-page {
-    margin-left: 0;
-  }
-
-  .sections li.off-page::before {
-    display: none;
-  }
-
   .wrap {
     padding: 0 16px;
   }
@@ -720,10 +796,6 @@ em {
   .photo {
     width: 132px;
     height: 132px;
-  }
-
-  .links {
-    text-align: center;
   }
 
   .bio,
@@ -751,99 +823,16 @@ em {
   }
 }
 
-@media (max-width: 380px) {
-  .sections a {
-    padding: 0 7px;
-    font-size: 13px;
-  }
+/* ---------- interior pages ---------- */
+
+main h1 {
+  margin: 28px 0 4px;
+  font: 600 clamp(26px, 3.2vw, 34px)/1.25 var(--serif);
+  text-wrap: balance;
 }
 
-/* very narrow screens or large text: let the row wrap rather than clip */
-@media (max-width: 359px) {
-  .sections ul {
-    flex-wrap: wrap;
-    gap: 2px;
-    padding: 6px;
-  }
-
-  .sections a {
-    min-width: 32px;
-    padding: 0 5px;
-  }
-}
-
-/* 318 px and narrower (e.g. 280 px foldables): the one-row bar no longer fits.
-   Use a fixed 3 x 2 grid (in-page links on top, CV / Blogs / Misc below) so the
-   bar height is known and jump targets still land below it. */
-@media (max-width: 318px) {
-  :root {
-    --bar-h: 95px;         /* 6 + 40 + 2 + 40 + 6 padding/rows + 1 px border */
-  }
-
-  .sections ul {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 2px;
-  }
-
-  .sections a {
-    width: 100%;
-    padding: 0 4px;
-  }
-}
-
-/* ---------- blog pages (blogs/ and blogs/running/) ----------
-   Same banner, button bar and column as the homepage; a shorter banner
-   carries a "Yufeng Gu" link home above the page title. */
-
-.hero-sm {
-  height: clamp(150px, 16vw, 210px);
-}
-
-.hero-sm::after {
-  background: linear-gradient(180deg,
-      rgba(8, 12, 20, .40) 0%,
-      rgba(8, 12, 20, .60) 50%,
-      rgba(8, 12, 20, .72) 100%);
-}
-
-.hero-text {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: clamp(16px, 2.4vw, 30px);
-  z-index: 1;
-  padding: 0 16px;
-  text-align: center;
-  color: #fff;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, .55);
-}
-
-.hero .hero-text h1 {
-  position: static;
-  padding: 0;
-  font-size: clamp(32px, 3.6vw, 46px);
-}
-
-.crumb {
-  margin: 0 0 6px;
-  font: 600 15px/1.3 var(--sans);
-  color: #fff;
-}
-
-.crumb a,
-.crumb a:hover {
-  color: #fff;
-}
-
-.crumb .sep {
-  color: rgba(255, 255, 255, .8);
-}
-
-.sections a[aria-current="page"] {
-  color: var(--link);
-  border-color: var(--link);
-  background: var(--chip-bg);
+.post-list:lang(zh-CN) .post-title {
+  font-size: clamp(17px, 5.2vw, 20px);
 }
 
 .page-intro {
@@ -854,7 +843,7 @@ em {
 }
 
 .post-meta {
-  margin: 28px 0 4px;
+  margin: 6px 0 18px;
   font-size: 15px;
   font-weight: 600;
   color: var(--muted);
@@ -888,6 +877,31 @@ em {
 .post-prose a,
 .post-prose code {
   overflow-wrap: anywhere;
+}
+
+.post-photos {
+  display: flex;
+  gap: clamp(8px, 2vw, 14px);
+  margin: 1.3em 0;
+}
+
+/* 4:3 and 3:4 photos share a common height without cropping. */
+.post-photos .wide {
+  flex: 16 1 0;
+  min-width: 0;
+}
+
+.post-photos .tall {
+  flex: 9 1 0;
+  min-width: 0;
+}
+
+.post-photos img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+  cursor: zoom-in;
 }
 
 .post-contents {
@@ -927,7 +941,7 @@ em {
   background: var(--rule-soft);
 }
 
-/* blog index */
+/* post indexes */
 
 .post-list {
   list-style: none;
@@ -1016,6 +1030,14 @@ em {
   padding-right: 0;
 }
 
+.race-table td:first-child {
+  text-wrap: balance;
+}
+
+.race-table td:nth-child(2) {
+  white-space: nowrap;
+}
+
 .race-table .num {
   text-align: right;
   white-space: nowrap;
@@ -1073,10 +1095,6 @@ em {
   .race-table th,
   .race-table td {
     padding-right: 8px;
-  }
-
-  .race-table .long {
-    display: none;
   }
 
 }

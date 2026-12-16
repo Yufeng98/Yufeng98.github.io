@@ -2,11 +2,11 @@
 <html lang="en">
 
 <head>
-  <title>Blogs | Yufeng Gu</title>
+  <title>Blog | Yufeng Gu</title>
 
   <meta charset="utf-8">
   <meta name="author" content="Yufeng Gu" />
-  <meta name="description" content="Blog posts by Yufeng Gu: AI architecture and systems, LLM quantization, developer tools, running, and Chinese history.">
+  <meta name="description" content="Blog posts by Yufeng Gu on AI architecture and systems, LLM quantization, and developer tools.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,75 +22,62 @@
 
 <body>
 
-  <header class="hero hero-sm">
-    <img class="hero-img"
-         src="../images/banner-noirlab-racks-1200.jpg"
-         srcset="../images/banner-noirlab-racks-1200.jpg 1200w, ../images/banner-noirlab-racks.jpg 1920w, ../images/banner-noirlab-racks-2880.jpg 2880w"
-         sizes="100vw" width="1920" height="480" alt="" decoding="async" fetchpriority="high">
-    <div class="hero-text">
-      <p class="crumb"><a href="../">Yufeng Gu</a></p>
-      <h1>Blogs</h1>
+  <div class="hero">
+    <img class="hero-img" src="/images/banner-datacenter-wide.webp" width="2172" height="724"
+         alt="" decoding="async" fetchpriority="high">
+  </div>
+
+  <header class="home-header" lang="en">
+    <div class="wrap">
+      <a class="site-name" href="/">Yufeng Gu</a>
+      <button class="nav-toggle" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="home-nav" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <nav id="home-nav" class="home-nav" aria-label="Page sections">
+        <a href="/#research">Research</a>
+        <a href="/#news">News</a>
+        <a href="/#publications">Publications</a>
+        <a target="_blank" href="/files/Yufeng-Gu-CV.pdf">CV</a>
+        <a href="/blogs/" aria-current="page">Blog</a>
+        <a href="/miscellaneous/">Misc</a>
+      </nav>
     </div>
   </header>
-
-  <nav class="sections" aria-label="Site sections">
-    <ul>
-      <li><a href="../#news">News</a></li>
-      <li><a href="../#research">Research</a></li>
-      <li><a href="../#publications">Publications</a></li>
-      <li class="off-page"><a target="_blank" href="../files/Yufeng-Gu-CV.pdf">CV</a></li>
-      <li><a href="./" aria-current="page">Blogs</a></li>
-      <li><a href="../miscellaneous/">Misc</a></li>
-    </ul>
-  </nav>
+  <script src="/navigation.js"></script>
 
   <main class="wrap">
 
     <section>
+      <h1>Blog</h1>
       <ul class="post-list">
-        <li lang="zh-CN">
+        <li>
           <time class="post-date" datetime="2026-12-14">2026/12</time>
-          <a class="post-title" href="sparse-attention/">稀疏注意力调研：从滑动窗口到可学习索引</a><span class="post-tag">AI systems</span>
-          <p class="post-summary">盘点中美主流闭源与开放权重模型，比较线性注意力、滑动窗口、动态 Top-k 和压缩混合架构。</p>
-        </li>
-        <li lang="zh-CN">
-          <time class="post-date" datetime="2026-12-14">2026/12</time>
-          <a class="post-title" href="kv-cache-storage-hierarchy/">KV Cache 存储层次：从 SRAM 到分布式 SSD</a><span class="post-tag">AI systems</span>
-          <p class="post-summary">从芯片到机柜与数据中心，比较 KV 的容量、带宽和调度；附 50 个加速器研究条目的索引。</p>
-        </li>
-        <li lang="zh-CN">
-          <time class="post-date" datetime="2026-11-30">2026/11</time>
-          <a class="post-title" href="emperors-and-marriage/">刘裕的钟情，杨坚的怕老婆</a><span class="post-tag">历史</span>
-          <p class="post-summary">刘裕为亡妻留了一个位置，杨坚却在山里感叹自己不自由。两位开国皇帝，两段很不一样的夫妻故事。</p>
-        </li>
-        <li lang="zh-CN">
-          <time class="post-date" datetime="2026-11-30">2026/11</time>
-          <a class="post-title" href="half-marathon-training/">从五公里到半马</a><span class="post-tag">跑步</span>
-          <p class="post-summary">从 2023 年暑假的近五十次训练，到安娜堡的首半马，再到搬来湾区之后重新找回跑步的节奏。</p>
+          <a class="post-title" href="sparse-attention/en/">When Does Sparse Attention Pay Off?</a><span class="post-tag">AI systems</span>
+          <p class="post-summary">Skipping most tokens can still leave a GPU reading nearly every page. Follow one query through token selection and memory access to see where the savings go.</p>
         </li>
         <li>
-          <span class="post-date">2026/11</span>
-          <a class="post-title" href="running/">Running</a><span class="post-tag">Running</span>
-          <p class="post-summary">Four races from 2023 to 2026: three half marathons in Ann Arbor and a 10K in San Jose, each chip time linked to its official results.</p>
+          <time class="post-date" datetime="2026-12-14">2026/12</time>
+          <a class="post-title" href="kv-cache-storage-hierarchy/en/">KV Cache Storage Hierarchies</a><span class="post-tag">AI systems</span>
+          <p class="post-summary">When does reading a cached prompt take longer than recomputing it? Trace a 32K-token prefix through GPU memory, host DRAM, and SSDs, then vary the bandwidth to find the break-even point.</p>
         </li>
         <li>
           <span class="post-date">2026/09</span>
-          <a class="post-title" href="https://yufeng98.github.io/public/blogs/ai-architecture-system/">AI Architecture and Systems Tutorial</a><span class="post-tag">Tutorial</span>
+          <a class="post-title" href="../public/blogs/ai-architecture-system/">AI Architecture and Systems Tutorial</a><span class="post-tag">Tutorial</span>
           <p class="post-summary">A tutorial spanning the AI system stack from the bottom up: microarchitecture, kernels, compilers, architecture, systems, and algorithms.</p>
         </li>
         <li>
           <span class="post-date">2026/09</span>
-          <a class="post-title" href="https://yufeng98.github.io/public/blogs/ai-datacenter-survey/">AI Model Size vs Hardware Scaling</a><span class="post-tag">Interactive chart</span>
+          <a class="post-title" href="../public/blogs/ai-datacenter-survey/">AI Model Size vs Hardware Scaling</a><span class="post-tag">Interactive chart</span>
           <p class="post-summary">An interactive chart of frontier-model parameter counts against per-accelerator dense FP16/BF16 compute, DRAM bandwidth and capacity, and scale-up interconnect bandwidth, drawn from a survey of industrial AI accelerators.</p>
         </li>
         <li>
           <span class="post-date">2025/08</span>
-          <a class="post-title" href="https://yufeng98.github.io/public/blogs/modern-quantization-methods-in-llm/">Modern Quantization Methods in LLM</a><span class="post-tag">AI systems</span>
+          <a class="post-title" href="../public/blogs/modern-quantization-methods-in-llm/">Modern Quantization Methods in LLM</a><span class="post-tag">AI systems</span>
           <p class="post-summary">Quantization reduces the bits each value takes, easing both the memory capacity and the memory bandwidth cost of serving LLMs. This post covers what to quantize, when to quantize, and the methods used in practice.</p>
         </li>
         <li>
           <span class="post-date">2020/06</span>
-          <a class="post-title" href="https://yufeng98.github.io/public/blogs/tool-tutorial/">Git, Tmux, Vim Tutorial</a><span class="post-tag">Tools</span>
+          <a class="post-title" href="../public/blogs/tool-tutorial/">Git, Tmux, Vim Tutorial</a><span class="post-tag">Tools</span>
           <p class="post-summary">An introduction to three commonly used developer tools, Git, Tmux and Vim, as well as Hugo, the engine used to deploy this blog.</p>
         </li>
       </ul>
@@ -98,9 +85,8 @@
 
   </main>
 
-  <footer class="site-footer">
-    Banner: <a href="https://commons.wikimedia.org/wiki/File:NOIRLab_HQ_Server_Racks_(6V6A0395-CC).jpg">NOIRLab HQ Server Racks</a> by NOIRLab/NSF/AURA/T. Slovinský, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, cropped
-  </footer>
+  <footer class="site-footer">&copy; <span id="copyright-year">2026</span> Yufeng Gu</footer>
+  <script src="/copyright.js"></script>
 
 </body>
 

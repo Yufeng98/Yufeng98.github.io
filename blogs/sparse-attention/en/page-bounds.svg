@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 230" width="360" height="230" role="img" aria-labelledby="title desc">
+  <title id="title">Ranking pages by the upper bounds of their key scores</title>
+  <desc id="desc">Coordinates one and two of each key give its horizontal and vertical position. Page A has two keys with scores of 8, but the upper corner of its bounding box has score 14. Page B has the best actual key with score 10.</desc>
+  <g fill="none" stroke="#dbe1e7">
+    <path d="M33 30H209 M33 52H209 M33 74H209 M33 96H209 M33 118H209 M33 140H209 M33 162H209"/>
+    <path d="M55 184V17 M77 184V17 M99 184V17 M121 184V17 M143 184V17 M165 184V17 M187 184V17"/>
+    <path stroke="#758496" d="M33 17V184H209"/>
+  </g>
+  <g font-family="Arial, sans-serif" font-size="12" fill="#48566a">
+    <text x="9" y="12">k₂</text>
+    <text x="206" y="202">k₁</text>
+    <text x="21" y="199">0</text>
+    <g text-anchor="middle">
+      <text x="55" y="200">1</text>
+      <text x="121" y="200">4</text>
+      <text x="143" y="200">5</text>
+      <text x="187" y="200">7</text>
+    </g>
+    <g text-anchor="end">
+      <text x="24" y="166">1</text>
+      <text x="24" y="100">4</text>
+      <text x="24" y="78">5</text>
+      <text x="24" y="34">7</text>
+    </g>
+    <text x="121" y="223" text-anchor="middle">Query q = (1, 1)</text>
+    <g stroke="#1a5fb4" fill="#1a5fb4">
+      <rect x="55" y="30" width="132" height="132" fill-opacity=".05" stroke-width="1.5" stroke-dasharray="5 4"/>
+      <circle cx="55" cy="30" r="4.7"/>
+      <circle cx="187" cy="162" r="4.7"/>
+      <path d="M193 162H222" fill="none"/>
+    </g>
+    <g stroke="#08786d" fill="#08786d">
+      <rect x="121" y="74" width="22" height="22" fill-opacity=".14" stroke-width="1.4"/>
+      <path d="M121 90l6 6-6 6-6-6z M143 68l6 6-6 6-6-6z"/>
+      <path d="M150 74H170L197 97H222" fill="none"/>
+    </g>
+    <g stroke="#a44615" fill="none">
+      <path d="M182 25l10 10m-10 0 10-10" stroke-width="2.5"/>
+      <path d="M196 30H222"/>
+    </g>
+    <g font-weight="bold" font-size="13">
+      <text x="229" y="26" fill="#a44615">Empty corner</text>
+      <text x="229" y="93" fill="#08786d">Page B</text>
+      <text x="229" y="158" fill="#1a5fb4">Page A</text>
+    </g>
+    <text x="229" y="44">Bound = 14</text>
+    <text x="229" y="111">Best score = 10</text>
+    <text x="229" y="176">Best score = 8</text>
+  </g>
+</svg>
