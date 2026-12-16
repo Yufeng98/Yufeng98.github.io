@@ -1,0 +1,83 @@
+<!DOCTYPE HTML>
+<html lang="en">
+
+<head>
+  <title>Blog | Yufeng Gu</title>
+
+  <meta charset="utf-8">
+  <meta name="author" content="Yufeng Gu" />
+  <meta name="description" content="Blog posts by Yufeng Gu on AI architecture and systems, LLM quantization, and developer tools.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" type="text/css" href="../stylesheet.css" />
+  <link rel="canonical" href="https://yufeng98.github.io/blogs/">
+
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/UM-16x16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/UM-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/UM-180x180.png">
+</head>
+
+<body>
+
+  <div class="hero">
+    <img class="hero-img" src="/images/banner-datacenter-wide.webp" width="2172" height="724"
+         alt="" decoding="async" fetchpriority="high">
+  </div>
+
+  <header class="home-header" lang="en">
+    <div class="wrap">
+      <a class="site-name" href="/">Yufeng Gu</a>
+      <button class="nav-toggle" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="home-nav" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <nav id="home-nav" class="home-nav" aria-label="Page sections">
+        <a href="/#research">Research</a>
+        <a href="/#news">News</a>
+        <a href="/#publications">Publications</a>
+        <a target="_blank" href="/files/Yufeng-Gu-CV.pdf">CV</a>
+        <a href="/blogs/" aria-current="page">Blog</a>
+        <a href="/miscellaneous/">Misc</a>
+      </nav>
+    </div>
+  </header>
+  <script src="/navigation.js"></script>
+
+  <main class="wrap">
+
+    <section>
+      <h1>Blog</h1>
+      <ul class="post-list">
+        <li>
+          <span class="post-date">2026/09</span>
+          <a class="post-title" href="../public/blogs/ai-datacenter-survey/">AI Model Size vs Hardware Scaling</a><span class="post-tag">Interactive chart</span>
+          <p class="post-summary">An interactive chart of frontier-model parameter counts against per-accelerator dense FP16/BF16 compute, DRAM bandwidth and capacity, and scale-up interconnect bandwidth, drawn from a survey of industrial AI accelerators.</p>
+        </li>
+        <li>
+          <span class="post-date">2026/09</span>
+          <a class="post-title" href="../public/blogs/ai-architecture-system/">AI Architecture and Systems Tutorial</a><span class="post-tag">Tutorial</span>
+          <p class="post-summary">A tutorial spanning the AI system stack from the bottom up: microarchitecture, kernels, compilers, architecture, systems, and algorithms.</p>
+        </li>
+        <li>
+          <span class="post-date">2025/08</span>
+          <a class="post-title" href="../public/blogs/modern-quantization-methods-in-llm/">Modern Quantization Methods in LLM</a><span class="post-tag">AI systems</span>
+          <p class="post-summary">Quantization reduces the bits each value takes, easing both the memory capacity and the memory bandwidth cost of serving LLMs. This post covers what to quantize, when to quantize, and the methods used in practice.</p>
+        </li>
+        <li>
+          <span class="post-date">2020/06</span>
+          <a class="post-title" href="../public/blogs/tool-tutorial/">Git, Tmux, Vim Tutorial</a><span class="post-tag">Tools</span>
+          <p class="post-summary">An introduction to three commonly used developer tools, Git, Tmux and Vim, as well as Hugo, the engine used to deploy this blog.</p>
+        </li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">&copy; <span id="copyright-year">2026</span> Yufeng Gu</footer>
+  <script src="/copyright.js"></script>
+
+</body>
+
+</html>
