@@ -698,6 +698,11 @@ u b {
   color: #0866ff;
 }
 
+.news-list .deployment {
+  display: inline;
+}
+
+.news-list .deployment a,
 p[id^="pub-"] .deployment a {
   font-size: inherit;
   text-decoration: underline;
