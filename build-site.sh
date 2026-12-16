@@ -55,6 +55,9 @@ if [[ ! -f "$tutorial_target/index.html" || ! -f "$tutorial_target/docs/index.ht
   exit 1
 fi
 
+# The generated blog, chart and tutorial each use their own page template.
+python3 "$repo_root/scripts/public_footers.py" "$stage_dir"
+
 if [[ "$publish_dir" != "$repo_root/public" ]]; then
   echo "build-site: refusing unexpected publication path: $publish_dir" >&2
   exit 1

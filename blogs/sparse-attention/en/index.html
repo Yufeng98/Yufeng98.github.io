@@ -1,261 +1,180 @@
-<!DOCTYPE HTML>
+<!doctype html>
 <html lang="en">
-
 <head>
-  <title>A Survey of Sparse Attention: From Sliding Windows to Learned Indexes | Yufeng Gu</title>
   <meta charset="utf-8">
+  <title>When Does Sparse Attention Pay Off? | Yufeng Gu</title>
   <meta name="author" content="Yufeng Gu">
-  <meta name="description" content="A comparison of compute and KV costs in long-context models, from sliding windows and linear attention to dynamic sparsity in DeepSeek, Qwen, Kimi, and MiniMax.">
+  <meta name="description" content="Why does selecting 1/16 of the tokens yield a much smaller speedup? Explore attention mass, page selection, and shared KV reads in two interactive examples.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../../../stylesheet.css">
-  <link rel="stylesheet" href="../../technical-diagrams.css">
+  <link rel="stylesheet" href="attention.css">
   <link rel="canonical" href="https://yufeng98.github.io/blogs/sparse-attention/en/">
-  <link rel="alternate" hreflang="zh-CN" href="https://yufeng98.github.io/blogs/sparse-attention/">
-  <link rel="alternate" hreflang="en" href="https://yufeng98.github.io/blogs/sparse-attention/en/">
-  <link rel="alternate" hreflang="x-default" href="https://yufeng98.github.io/blogs/sparse-attention/">
   <link rel="icon" type="image/png" sizes="32x32" href="../../../images/UM-32x32.png">
+  <script defer src="attention.js"></script>
 </head>
 
 <body>
-  <header class="hero hero-sm">
-    <img class="hero-img" src="../../../images/banner-noirlab-racks-1200.jpg" srcset="../../../images/banner-noirlab-racks-1200.jpg 1200w, ../../../images/banner-noirlab-racks.jpg 1920w, ../../../images/banner-noirlab-racks-2880.jpg 2880w" sizes="100vw" width="1920" height="480" alt="" decoding="async" fetchpriority="high">
-    <div class="hero-text">
-      <p class="crumb" lang="en"><a href="../../../">Yufeng Gu</a> <span class="sep">&nbsp;/&nbsp;</span> <a href="../../">Blogs</a></p>
-      <h1>A Survey of Sparse Attention</h1>
+  <div class="hero">
+    <img class="hero-img" src="/images/banner-datacenter-wide.webp" width="2172" height="724"
+         alt="" decoding="async" fetchpriority="high">
+  </div>
+
+  <header class="home-header" lang="en">
+    <div class="wrap">
+      <a class="site-name" href="/">Yufeng Gu</a>
+      <button class="nav-toggle" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="home-nav" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <nav id="home-nav" class="home-nav" aria-label="Page sections">
+        <a href="/#research">Research</a>
+        <a href="/#news">News</a>
+        <a href="/#publications">Publications</a>
+        <a target="_blank" href="/files/Yufeng-Gu-CV.pdf">CV</a>
+        <a href="/blogs/" aria-current="location">Blog</a>
+        <a href="/miscellaneous/">Misc</a>
+      </nav>
     </div>
   </header>
-
-  <nav class="sections" aria-label="Site sections" lang="en">
-    <ul>
-      <li><a href="../../../#news">News</a></li>
-      <li><a href="../../../#research">Research</a></li>
-      <li><a href="../../../#publications">Publications</a></li>
-      <li class="off-page"><a target="_blank" href="../../../files/Yufeng-Gu-CV.pdf">CV</a></li>
-      <li><a href="../../">Blogs</a></li>
-      <li><a href="../../../miscellaneous/">Misc</a></li>
-    </ul>
-  </nav>
+  <script src="/navigation.js"></script>
 
   <main class="wrap">
-    <article class="post-prose">
-      <nav class="post-language" aria-label="Article language"><a href="../" lang="zh-CN" hreflang="zh-CN">简体中文</a> <span aria-current="page">English</span></nav>
+    <article class="post-prose attention">
+      <h1>When Does Sparse Attention Pay Off?</h1>
       <p class="post-meta"><time datetime="2026-12-14">December 14, 2026</time> · AI Systems</p>
-      <p class="page-intro">From sliding windows to learned indexes: how much history must a model read to generate each token, and how much must it keep?</p>
-      <p>Imagine a conversation that is already a million tokens long. Reading only the most recent positions and selecting the same number from the entire conversation cost the same amount of work in the main attention operation. But if the next question is about the opening sentence, only the latter can go back and select it directly. A model can also fold older information into a recurrent state or compress the history before searching it. The key distinction is between <strong>how much KV this step reads and how much KV the model must keep for future steps</strong>.</p>
+      <p class="page-intro">Give a language model 32,768 tokens of context and let each new query attend to just 2,048 of them. We have eliminated 15 out of every 16 query–key dot products in that attention layer. How much faster does the model generate text?</p>
+
+      <p>The authors of Quest measured this case against a dense FlashInfer baseline. They reported a <strong>7.03×</strong> speedup for self-attention in a Llama 2 7B configuration on an RTX 4090. In a separate experiment on an RTX 6000 Ada, single-request decoding sped up by <strong>1.74×</strong> with FP16 weights and <strong>2.23×</strong> with 4-bit weights <a href="#ref-quest">[1]</a>. The decode timings exclude token sampling. The same attention budget gave three different answers.</p>
+      <p>What caught my eye was the last pair of numbers. Why would changing the precision of the <em>weights</em> affect the payoff from skipping <em>tokens</em>? To answer that, I’ll follow one query from its attention scores to the memory reads on a GPU.</p>
+
       <nav class="post-contents" aria-label="On this page">
-        <a href="#costs">Cost model</a> · <a href="#local">Sliding windows</a> · <a href="#linear">Recurrent state</a> · <a href="#learned">Dynamic indexing</a> · <a href="#model-matrix">Model survey</a> · <a href="#systems">Systems evaluation</a>
+        <a href="#costs">Attention weights</a> · <a href="#selection">Selection</a> · <a href="#traffic">KV reads</a> · <a href="#systems">Latency</a> · <a href="#references">References</a>
       </nav>
 
-      <h2 id="costs">1. Three costs to track separately</h2>
-      <p>Hold the number of heads, head dimension, and layer count fixed. During prefill, full causal attention on a sequence of length <var>n</var> computes <var>n</var>(<var>n</var> + 1)/2 query–key pairs. During decode, each new token adds just one row, but the historical KV that row reads still grows linearly with <var>n</var>.</p>
-      <p>Let <var>w</var> be the window width and <var>k</var> the selection budget per query. The <strong>compute cost</strong> depends on which positions participate in main attention. <strong>Memory traffic</strong> depends on how many bytes actually move. <strong>Storage capacity</strong> depends on which states future queries might need. Start by comparing compute and capacity.</p>
-      <figure class="tech-figure" id="fig-query-history">
-        <strong class="fig-title">One query looks back at eight positions, oldest to newest</strong>
-        <div class="fig-row">
-          <b>Full attention</b>
-          <div class="fig-strip" role="img" aria-label="Positions 1 through 8 all participate in main attention.">
-            <span class="picked">1</span><span class="picked">2</span><span class="picked">3</span><span class="picked">4</span><span class="picked">5</span><span class="picked">6</span><span class="picked">7</span><span class="picked">8</span>
-          </div>
-        </div>
-        <div class="fig-row">
-          <b>Sliding window (SWA)</b>
-          <div class="fig-strip" role="img" aria-label="Positions 1 through 5 are out of the window. Only 6, 7, and 8 are read.">
-            <span class="expired">1</span><span class="expired">2</span><span class="expired">3</span><span class="expired">4</span><span class="expired">5</span><span class="picked">6</span><span class="picked">7</span><span class="picked">8</span>
-          </div>
-        </div>
-        <div class="fig-row">
-          <b>Dynamic top-k</b>
-          <div class="fig-strip" role="img" aria-label="Positions 2, 5, and 8 are selected. The other five remain eligible for future queries.">
-            <span class="kept">1</span><span class="picked">2</span><span class="kept">3</span><span class="kept">4</span><span class="picked">5</span><span class="kept">6</span><span class="kept">7</span><span class="picked">8</span>
-          </div>
-        </div>
-        <div class="fig-key">
-          <span><i class="picked" aria-hidden="true"></i>Read this step</span> <span><i class="kept" aria-hidden="true"></i>Kept as a candidate</span> <span><i class="expired" aria-hidden="true"></i>Outside the window</span>
-        </div>
-        <figcaption><b>Figure 1</b> The current position is omitted. Both sparse rows select three entries, but the windowed layer has discarded position 2, while the dynamically indexed layer can still select it.</figcaption>
-      </figure>
-      <div class="post-table-scroll" role="region" aria-label="Attention mechanism complexity comparison" tabindex="0">
-        <table class="post-table">
-          <caption>Per-layer comparison, omitting model width, batch size, and constant factors</caption>
-          <thead><tr><th scope="col">Mechanism</th><th scope="col">Prefill / one decode step</th><th scope="col">Historical state to retain</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Full attention</th><td>O(n²) / O(n)</td><td>O(n) KV. Paging, quantization, and compression can change the representation without removing any accessible positions.</td></tr>
-            <tr><th scope="row">Sliding window</th><td>O(n·w) / O(w)</td><td>O(w) KV in windowed layers. Interleaved global layers still grow with n.</td></tr>
-            <tr><th scope="row">Recurrent linear attention</th><td>O(n) / O(1) in sequence length</td><td>One fixed-shape state per request per layer. Its size depends on the number of heads and the state dimensions per head; it is not zero.</td></tr>
-            <tr><th scope="row">Dynamic top-k</th><td>O(n·k) / O(k) for main attention, plus indexing and top-k selection</td><td>If any historical token can still be selected, all candidate KV and the index must remain accessible, though they need not all reside in HBM.</td></tr>
-            <tr><th scope="row">Attention over a compressed history</th><td>Depends on the compression ratio and whether there is a subsequent top-k step</td><td>If every r tokens produce one entry, the main history is roughly O(n/r). Add the local window, the incomplete compression block at the tail, and the index.</td></tr>
-          </tbody>
-        </table>
+      <h2 id="costs">What do we lose when we skip a token?</h2>
+      <p>Consider a single attention head with <var>d</var>-dimensional keys stored as the rows of <var>K</var>. For query <var>q</var>, the model scores each eligible key <var>k</var><sub>i</sub> with a scaled dot product, applies softmax to obtain weights <var>p</var><sub>i</sub>, and averages the corresponding value vectors <var>v</var><sub>i</sub>. If we restrict attention to a set <var>S</var>, softmax redistributes the missing probability among the survivors.</p>
+      <div class="equations">
+        <span><var>p</var> = softmax(<var>qK</var><sup>⊤</sup> / √<var>d</var>)</span>
+        <span><var>y</var> = ∑<sub>i</sub> <var>p</var><sub>i</sub> <var>v</var><sub>i</sub></span>
+        <span><var>y</var><sub>S</sub> = (∑<sub>i ∈ S</sub> <var>p</var><sub>i</sub> <var>v</var><sub>i</sub>) / ∑<sub>i ∈ S</sub> <var>p</var><sub>i</sub></span>
       </div>
-      <p>The first row of Figure 1 can also be computed with very little intermediate storage. <a href="https://arxiv.org/abs/2205.14135">FlashAttention</a> tiles the dense computation and uses online softmax to avoid writing out the full attention matrix. It does not change which positions are accessible. <a href="https://arxiv.org/abs/2305.13245">GQA</a> shares KV heads across groups of query heads, while <a href="https://arxiv.org/abs/2405.04434">DeepSeek-V2's MLA</a> caches a low-dimensional latent and a positional component. Both reduce KV bytes per position. MoE chooses feed-forward network (FFN) experts; activated parameter count alone does not tell you the size of historical KV.</p>
+      <p>Suppose one coordinate of the value vector records a feature present only at position 2. Set that coordinate to one there and zero everywhere else. Its dense output is exactly the weight on position 2, or 0.32 in this example. Try keeping the three most recent positions, then the three largest weights.</p>
 
-      <h2 id="local">2. Sliding windows: When can old positions be dropped?</h2>
-      <p>A fixed window is predictable: you know which pages will expire and which must be read before computing the query. <a href="https://arxiv.org/abs/2310.06825">Mistral 7B v0.1</a> combines GQA with a 4,096-token sliding window, allowing local KV to be overwritten in a ring. Information from earlier tokens can still propagate across layers into the current hidden state, but this layer cannot retrieve every earlier token individually. <a href="https://arxiv.org/abs/2004.05150">Longformer</a> combines local windows with designated global positions, and <a href="https://arxiv.org/abs/2007.14062">BigBird</a> adds random connections. Both are examples of static patterns, not drop-in recipes for every causal decoder.</p>
-      <p>If individual distant tokens still need to be accessible, insert a global layer every few layers. <a href="https://storage.googleapis.com/deepmind-media/gemma/Gemma3Report.pdf">Gemma 3</a> uses five local layers for each global layer, with a 1,024-token local window. The primary <a href="https://arxiv.org/abs/2607.02770">Gemma 4</a> configurations keep the 5:1 ratio, with 4:1 in some smaller variants. Window sizes vary by model, and global KV is optimized separately. <a href="https://deploymentsafety.openai.com/gpt-oss">OpenAI gpt-oss</a> alternates a 128-token window with full attention. Even after the local caches fill, KV in the global layers keeps growing.</p>
-      <figure class="tech-figure" id="fig-window-layers">
-        <strong class="fig-title">Across time: one local layer keeps the latest three entries</strong>
-        <div class="fig-row">
-          <b>After writing position 8</b>
-          <div class="fig-strip" role="img" aria-label="The local layer keeps positions 6, 7, and 8. Position 9 has not been written yet.">
-            <span class="expired">1</span><span class="expired">2</span><span class="expired">3</span><span class="expired">4</span><span class="expired">5</span><span class="picked">6</span><span class="picked">7</span><span class="picked">8</span><span class="blank"></span>
-          </div>
+      <figure id="fig-query-history">
+        <fieldset hidden>
+          <legend>Which keys does this head use?</legend>
+          <label><input type="radio" name="mask" value="all"> All eight</label>
+          <label><input type="radio" name="mask" value="recent" checked> Last three</label>
+          <label><input type="radio" name="mask" value="top"> Top three</label>
+        </fieldset>
+        <div class="axis-title">Dense attention weight</div>
+        <div class="weights" role="img" aria-label="The eight weights in order are 4, 32, 3, 4, 3, 6, 21 and 27 percent. The last three are retained.">
+          <span style="--p:4">4%</span>
+          <span style="--p:32">32%</span>
+          <span style="--p:3">3%</span>
+          <span style="--p:4">4%</span>
+          <span style="--p:3">3%</span>
+          <span style="--p:6" class="selected">6%</span>
+          <span style="--p:21" class="selected">21%</span>
+          <span style="--p:27" class="selected">27%</span>
         </div>
-        <div class="fig-row">
-          <b>After writing position 9</b>
-          <div class="fig-strip" role="img" aria-label="Position 6 leaves the window. The local layer now keeps 7, 8, and 9.">
-            <span class="expired">1</span><span class="expired">2</span><span class="expired">3</span><span class="expired">4</span><span class="expired">5</span><span class="expired">6</span><span class="picked">7</span><span class="picked">8</span><span class="picked">9</span>
-          </div>
-        </div>
-        <div class="fig-divider">
-          <strong class="fig-title">Across depth: one global layer for every five local layers</strong>
-          <div class="fig-strip" role="img" aria-label="Layers 1 through 5 each keep a local window. Layer 6 keeps the full history. The pattern then repeats.">
-            <span>Local</span><span>Local</span><span>Local</span><span>Local</span><span>Local</span><span class="picked">Global</span>
-          </div>
-        </div>
-        <div class="fig-note">After writing position 9, the global layer still keeps positions 1–9.</div>
-        <figcaption><b>Figure 2</b> The top illustrates a rolling window; the bottom uses the Gemma 3 layer ratio. The eviction at position 6 frees a slot only in the local layer.</figcaption>
+        <div class="key-axis">Key position, oldest to newest</div>
+        <output id="mass">Positions 6, 7, 8 retain 54% of the mass. The output is 0.00.</output>
+        <figcaption><b>Figure 1.</b> Filled bars are selected. The heights show the original weights, before renormalization. Only the second value contributes to the output coordinate shown here.</figcaption>
       </figure>
-      <p><a href="https://arxiv.org/abs/2309.17453">StreamingLLM</a> takes a different approach at inference time. It keeps a few attention-sink tokens from the start of the sequence along with the recent window, avoiding the degradation that comes from dropping the beginning outright. It does not recover facts from positions the window discarded. Test sustained generation and distant-detail retrieval separately.</p>
 
-      <h2 id="linear">3. Linear attention: Folding history into a fixed-size state</h2>
-      <p>What can a query read if the layer no longer stores KV for every position? <a href="https://proceedings.mlr.press/v119/katharopoulos20a.html">Transformers are RNNs (ICML 2020)</a> uses associativity to rewrite kernel attention as a recurrence. Each step adds the outer product of the mapped key and the value to a matrix <var>S</var>, and adds the mapped key to a vector <var>z</var> used for normalization at readout.</p>
-      <figure class="tech-figure" id="fig-recurrent-state">
-        <strong class="fig-title">One kernel-attention step with a shared state (S, z)</strong>
-        <div class="fig-flow">
-          <div class="fig-node"><b>Write the current k and v</b> Compute increments<br>ΔS = φ(k) vᵀ<br>Δz = φ(k)</div>
-          <div class="fig-node fig-focus"><b>Update the same state</b> S ← S + ΔS<br>z ← z + Δz</div>
-          <div class="fig-node"><b>Read with the current q</b> Divide φ(q)ᵀ S by the scalar φ(q)ᵀ z.</div>
-        </div>
-        <div class="fig-band">The next step uses the updated S and z. For feature dimension m and value dimension d, S stays m × d and z stays length m.</div>
-        <figcaption><b>Figure 3</b> Each step reads and updates a state of the same shape. History has already been aggregated, so the readout does not score individual positions or select a top-k.</figcaption>
+      <p>A window of three loses the feature entirely. Top-three selection keeps 80% of the mass and raises the output to 0.32 / 0.80 = 0.40. Even a selector that finds the three best scores can overshoot.</p>
+      <p>There is a useful way to quantify this error. Let <var>m</var> be the retained mass, with 0 &lt; <var>m</var> &lt; 1, and <var>y</var><sub>drop</sub> the weighted average of the omitted values. The full output is <var>m</var> <var>y</var><sub>S</sub> + (1 − <var>m</var>) <var>y</var><sub>drop</sub>. Rearranging gives</p>
+      <div class="equations">
+        <span>‖<var>y</var> − <var>y</var><sub>S</sub>‖ = (1 − <var>m</var>) ‖<var>y</var><sub>drop</sub> − <var>y</var><sub>S</sub>‖.</span>
+      </div>
+      <p>If the two averages agree, we can discard substantial mass with no local error. If they point in opposite directions, a small tail can matter. I’d measure both retained mass and output error when evaluating a selector on a dense checkpoint. Computing either diagnostic requires a dense reference pass.</p>
+
+      <h2 id="selection">How do we find the useful keys cheaply?</h2>
+      <p>There’s a catch in Figure 1. To find the exact three largest weights by scanning the keys, we already computed every dot product. We can still save value reads, but we paid for the entire key scan. Practical designs make different bets about how much information the selector needs.</p>
+
+      <h3 id="local">Can we decide before seeing the query?</h3>
+      <p>Mistral 7B v0.1 uses a sliding window of 4,096 tokens <a href="#ref-mistral">[2]</a>. The runtime can overwrite old entries in a circular buffer. Earlier information can propagate through successive layers, but the current layer loses direct access to an expired key. A query-dependent selector has to keep an old key available if a later query might pick it again.</p>
+      <p>That difference matters for a coding assistant. The next few tokens may simply close a loop. One turn later, the user asks which definition of a function the loop calls. A definition near the beginning of the repository just became interesting again.</p>
+
+      <h3>Can we rank whole pages?</h3>
+      <p>Quest stores the minimum and maximum of every key coordinate within a page of consecutive tokens <a href="#ref-quest">[1]</a>. Given a query, it picks the endpoint that maximizes each coordinate’s contribution. For page <var>P</var> with coordinate bounds <var>l</var> and <var>u</var>, every key in the page satisfies</p>
+      <div class="equations">
+        <span><var>q</var> · <var>k</var> ≤ ∑<sub>j</sub> max(<var>q</var><sub>j</sub> <var>l</var><sub>j</sub>, <var>q</var><sub>j</sub> <var>u</var><sub>j</sub>).</span>
+      </div>
+      <p>The bound is cheap to evaluate, but different keys can supply the winning coordinates. Here’s a two-dimensional example with <var>q</var> = (1, 1). The score of each key is just the sum of its coordinates, omitting the common scale factor.</p>
+
+      <figure id="fig-page-bounds">
+        <img src="page-bounds.svg" width="360" height="230" alt="Page A contains (1,7) and (7,1). Its upper corner (7,7) is empty. Page B contains (4,4) and (5,5), so the upper corner of page B is a real key.">
+        <figcaption><b>Figure 2.</b> A page can win the ranking with a key that doesn’t exist. The dashed box encloses page A. The blue circles and green diamonds mark actual keys on pages A and B, respectively.</figcaption>
       </figure>
-      <p>Figure 3 shows an additive recurrence. <a href="https://arxiv.org/abs/2009.14794">Performer</a> approximates the softmax kernel with random features. <a href="https://arxiv.org/abs/2412.06464">Gated DeltaNet</a> uses gated forgetting and a delta update to change how new information enters the fixed-size state. The state-space model in <a href="https://arxiv.org/abs/2405.21060">Mamba-2</a> is mathematically related to this type of recurrence, but neither should be confused with sparse softmax over the top-k positions.</p>
-      <p>The amount of state read and written in one decode step does not grow with <var>n</var>. There is still a fixed cost at short sequence lengths: state matrices and gating take work, and prefill depends on chunk size, parallel scans, and fused kernels. To make a prefix reusable, save recurrent and any convolutional states at appropriate boundaries. Concatenating states computed for two independent segments does not recover the second segment's dependence on the first.</p>
-      <ul>
-        <li><strong>Qwen:</strong> <a href="https://huggingface.co/Qwen/Qwen3.5-35B-A3B">Qwen3.5-35B-A3B</a> uses three Gated DeltaNet layers and one full Gated Attention layer in each group of four. <a href="https://huggingface.co/Qwen/Qwen4-35B-A3B">Qwen4-35B-A3B</a> keeps the 3:1 pattern but switches the fourth layer to QSA. Its published selection budget is 512 microblocks, or 2,048 tokens. The lightweight index still needs access to the candidate history.</li>
-        <li><strong>Kimi:</strong> <a href="https://arxiv.org/abs/2510.26692">Kimi Linear</a> combines Kimi Delta Attention (KDA) with MLA, and <a href="https://github.com/MoonshotAI/Kimi-K3">K3</a> follows the same line. Of the 93 layers in <a href="https://huggingface.co/moonshotai/Kimi-K3.1-Pro">K3.1 Pro</a>, 69 remain KDA, while the other 24 switch from Gated MLA to Gated DSA. Most layers use fixed-size state, but a minority can still search the history. This is not a purely linear model.</li>
-      </ul>
 
-      <h2 id="learned">4. Dynamic sparsity: Select first, then attend to the subset</h2>
-      <p>Back in Figure 1, any position still in the candidate set can be selected again even if a given step skips it. <a href="https://arxiv.org/abs/2502.11089">Native Sparse Attention (NSA)</a> combines coarse compression, fine-grained block selection, and a local window to match sparsity to the hardware. <a href="https://arxiv.org/html/2512.02556#S2.SS1">DeepSeek-V3.2's DSA</a> builds on MLA with a lightweight Lightning Indexer that scores candidates. In sparse training, it retains 2,048 candidates per query for main attention. O(n·k) counts only the pairs in main attention. An indexer that scans the entire history still scores O(n²) pairs during prefill, just at a lower cost per pair. Decode likewise pays for scanning, top-k selection, and gathering KV from noncontiguous locations.</p>
-      <p>Section 2.3 of the <a href="https://arxiv.org/html/2606.19348#S2.SS3">DeepSeek-V4 report</a> separates compression from selection. First choose how many tokens to represent with each compressed entry, then decide whether to filter those entries by content. Both layer types see only causally visible compressed history and use an uncompressed recent window for local detail.</p>
-      <figure class="tech-figure" id="fig-v4-csa-hca">
-        <strong class="fig-title">How DeepSeek-V4's two layer types build their main-attention inputs</strong>
-        <div class="fig-pair">
-          <div class="fig-sum">
-            <div class="fig-node"><b>CSA · 4× compression</b> One entry per four tokens</div>
-            <div>↓ Score for this query</div>
-            <div class="fig-node fig-focus"><b>Top-k selection</b> Selected compressed entries</div>
-            <div>+ Uncompressed recent SWA KV</div>
-          </div>
-          <div class="fig-sum">
-            <div class="fig-node"><b>HCA · 128× compression</b> One entry per 128 tokens</div>
-            <div>↓ No content-based filtering</div>
-            <div class="fig-node fig-focus"><b>Dense access</b> All visible compressed entries</div>
-            <div>+ Uncompressed recent SWA KV</div>
-          </div>
-        </div>
-        <figcaption><b>Figure 4</b> CSA and HCA are different layer types. Both feed compressed entries and window KV into main attention. HCA's dense access happens after compression.</figcaption>
-      </figure>
-      <p>Other models and versions vary in how widely they reuse the index, what granularity they select at, and when the selection is available.</p>
-      <ul>
-        <li><strong>DeepSeek-V4.1-Flash:</strong> <a href="https://arxiv.org/html/2609.19969#S2.SS3">CSA2</a> shares KV and indexes across layers to avoid redundant construction. It retrieves with coarse-to-fine selection and uses FP4 in the main KV to reduce bytes per entry.</li>
-        <li><strong>GLM:</strong> The <a href="https://arxiv.org/abs/2602.15763">GLM-5 report</a> and <a href="https://huggingface.co/zai-org/GLM-5.3">GLM-5.3 model card</a> give another example of the DSA approach. Do not apply one version's indexing parameters to all GLM or DSA variants.</li>
-        <li><strong>MiniMax:</strong> <a href="https://arxiv.org/abs/2606.13392">MSA</a> lets each GQA group select relevant KV blocks and executes at block granularity. <a href="https://arxiv.org/abs/2612.07395">M4's MSA2</a> adds shared, compressed KV and produces the actual read set two layers ahead. When the indexer knows what to read affects whether the SSD has time to return the data.</li>
-      </ul>
-      <p>Some methods do not change the training architecture. <a href="https://arxiv.org/abs/2407.02490">MInference</a> chooses a sparse pattern per head, mainly to speed up long-prompt prefill. <a href="https://arxiv.org/abs/2502.20766">FlexPrefill</a> adjusts its patterns and budget to the input. During decode, <a href="https://arxiv.org/abs/2406.10774">Quest</a> uses page-level key summaries to estimate which pages matter to a query. <a href="https://arxiv.org/abs/2410.10819">DuoAttention</a> keeps full KV for retrieval heads and local state for streaming heads. Approximating an existing model at inference time is different from training a model to select blocks. Computing exact attention over the selected subset also does not reproduce the original full attention token for token.</p>
+      <p>Page A gets an upper bound of 14 even though both keys score 8. Page B gets a bound of 10 and contains a key that scores 10. With room for one page, the selector chooses A and misses the best key. Larger pages amortize the cost of storing the bounds over more tokens. They also give the coordinate extremes more opportunities to come from different keys.</p>
 
-      <h2 id="model-matrix">5. Model survey: US, Chinese, and international families</h2>
-      <p>This is a version snapshot as of <time datetime="2026-12-14">December 14, 2026</time>. It covers general-purpose, reasoning, coding, and primarily text-generating multimodal LLMs with public model cards, weights, deployment documentation, or product access. The emphasis is on active flagships and representative open-weight versions, not benchmark rankings. Quantized copies, API aliases, and routine checkpoint updates are not separate families. Open weights means the parameters are available, not that the data, code, or commercial license is open.</p>
-      <p>The tables distinguish a <strong>confirmed version</strong>, a <strong>confirmed architecture for that version</strong>, and <strong>evidence for a related version only</strong>. To confirm architecture, I use developer papers, model cards, configurations, or the serving engine's implementation. Product and API documentation can establish release, context, or caching behavior without exposing architecture. “Undisclosed” means the cited sources do not establish the mask, indexing, or state: it is not another word for dense, and does not borrow an implementation from another model at the same company.</p>
+      <h3 id="learned">What can we learn during training?</h3>
+      <p>Native Sparse Attention (NSA) combines a local window, compressed summaries of earlier tokens, and selected blocks at full resolution. The summaries help decide which blocks to load. Query heads sharing a key–value head also share the block selection <a href="#ref-nsa">[3]</a>. That last detail changes how much data the hardware has to move.</p>
+      <p>DeepSeek-V3.2 trains a lightweight indexer to score individual positions. Its sparse training stage chooses 2,048 entries per query <a href="#ref-dsa">[4]</a>. For a prompt of length <var>n</var> with budget <var>k</var>, the main attention work falls to O(<var>nk</var>) at fixed head size. Scoring all causal pairs in the smaller indexer still costs O(<var>n</var>²). During one decode step, those costs become O(<var>k</var>) and O(<var>n</var>), respectively. The benefit depends on how cheap each index score is.</p>
 
-      <div class="post-table-scroll" role="region" aria-label="Attention evidence for major US language models" tabindex="0">
-        <table class="post-table">
-          <caption>United States: Flagship APIs and open weights provide different kinds of evidence</caption>
-          <thead><tr><th scope="col">Team / family</th><th scope="col">Available, preview, or open-weight examples</th><th scope="col">Confirmed attention mechanisms</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">OpenAI</th><td><a href="https://developers.openai.com/api/docs/models">GPT-6.3 Astra, 6.2 Sol, 6.1 Terra, 6 Luna</a>; <a href="https://deploymentsafety.openai.com/gpt-oss">gpt-oss-120B/20B</a></td><td>GPT-6 family: capabilities, reasoning settings, and caching behavior are public, but the attention layout is not confirmed. gpt-oss alternates 128-token windows with full attention; this does not establish the design of GPT-6.</td></tr>
-            <tr><th scope="row">Anthropic</th><td><a href="https://www.anthropic.com/claude-fable-and-mythos-5-2">Claude Fable/Mythos 5.2</a>; <a href="https://platform.claude.com/docs/en/models/overview">Opus/Sonnet/Haiku 5.5</a></td><td>Closed models. Release documentation and system cards do not establish whether attention is dense, windowed, or dynamically indexed. Restricted-access models are not necessarily the public API models.</td></tr>
-            <tr><th scope="row">Google DeepMind</th><td><a href="https://docs.cloud.google.com/gemini/platform/models/google-models">Gemini 4 Carbon, Argon, Neon, Hydrogen</a>; <a href="https://arxiv.org/abs/2607.02770">Gemma 4</a>, <a href="https://deepmind.google/models/gemma/recurrentgemma/">RecurrentGemma</a></td><td>The Gemini flagship layer types are unconfirmed. Gemma 4 combines SWA and global attention, with some variants sharing K/V or KV across layers. RecurrentGemma's Griffin combines local attention with a linear recurrence. Do not group all three together.</td></tr>
-            <tr><th scope="row">Meta</th><td><a href="https://ai.meta.com/resources/models-and-libraries/llama-downloads">Muse API (Spark, Ember), Muse Spark Open</a>; <a href="https://github.com/meta-llama/llama-models/tree/main/models/llama4">Llama 4 Scout/Maverick</a></td><td>Do not infer the Muse API's layer types from server configuration. The <a href="https://huggingface.co/docs/transformers/model_doc/muse_spark">Muse Spark Open implementation</a> distinguishes 2,048-token local windows from global GQA layers. Llama 4's chunked attention is also distinct from a continuously sliding window.</td></tr>
-            <tr><th scope="row">xAI / SpaceXAI</th><td><a href="https://docs.grok.com/developers/models">Grok 4.7 and the Grok 4 family</a>; <a href="https://x.ai/news/grok-os">Grok-1</a>, <a href="https://huggingface.co/xai-org/grok-2">Grok-2</a></td><td>Current API attention layouts are unconfirmed. Consult the corresponding configs for earlier open-weight releases; Grok-1 or Grok-2 cannot establish the architecture of 4.7.</td></tr>
-            <tr><th scope="row">Amazon</th><td><a href="https://huggingface.co/Amazon-FMR/Ergo">Ergo</a>; <a href="https://docs.aws.amazon.com/nova/latest/nova2-userguide/what-is-nova-2.html">Nova 2 API</a></td><td><a href="https://www.lmsys.org/blog/2026-12-01-amazon-ergo">Ergo's 64 layers</a> include 48 layers with 512-token SWA and 16 global GQA layers without positional encoding (NoPE). This does not describe Nova's internal topology.</td></tr>
-            <tr><th scope="row">Microsoft</th><td><a href="https://microsoft.ai/news/introducing-mai-thinking-1/">MAI Thinking 1</a>, the MAI Base 2 research disclosure; <a href="https://github.com/microsoft/PhiCookBook/blob/main/md/01.Introduction/01/01.PhiFamily.md">Phi</a></td><td>The <a href="https://microsoft.ai/pdf/RL-Infrastructure-at-Microsoft-AI.pdf#page=9">Base 2 report</a> confirms a 5:1 local-to-global ratio and separates quantization effects on the two kinds of KV. This ratio cannot be assumed for Thinking 1 or the Phi family.</td></tr>
-            <tr><th scope="row">NVIDIA</th><td><a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16">Nemotron 3 Ultra</a>, <a href="https://research.nvidia.com/labs/nemotron/Nemotron-3.5-Bolt-24GB/">Nemotron 3.5 Bolt</a></td><td>Mamba–Transformer hybrid. State-space layers maintain a bounded state; softmax attention layers have their own KV cost. Mamba does not select a top-k per query.</td></tr>
-            <tr><th scope="row">IBM / AI2</th><td><a href="https://research.ibm.com/blog/introducing-granite-4-2">Granite 4.2</a>; <a href="https://huggingface.co/allenai/Olmo-3.1-32B-Think">Olmo 3.1</a> and <a href="https://allenai.org/blog/google-cloud-neurips">the next-generation Olmo</a></td><td>The <a href="https://research.ibm.com/blog/pytorch-expanding-ai-model-training-and-inference-for-the-open-source-community">Granite 4 family</a> includes Mamba–attention hybrids; check the specific checkpoint. AI2's published 7:1 hybrid experiment concerns the next generation. It neither establishes that ratio for Olmo 3.1 nor means the new weights have been released.</td></tr>
-            <tr><th scope="row">Reflection / Thinking Machines</th><td><a href="https://reflection.ai/blog/beam-is-available">Beam</a>, <a href="https://reflection.ai/blog/pretraining-beam2">Beam 2.0 pretraining</a>; <a href="https://huggingface.co/thinkingmachines/Inkling-2-Small">Inkling 2 Small</a>, <a href="https://huggingface.co/thinkingmachines/Inkling-2-Mini">Inkling 2 Mini</a></td><td><a href="https://reflection.ai/documents/beam-model-tech-report.pdf#page=6">Beam</a> interleaves global and local GQA. The Beam 2.0 pretraining record is a separate disclosure, not evidence of a live API. Inkling 2 Small's card confirms a local/global mix; that finding does not automatically carry over to Mini or unpublished variants.</td></tr>
-            <tr><th scope="row">Apple</th><td><a href="https://machinelearning.apple.com/research/introducing-third-generation-of-apple-foundation-models">Third-generation AFM</a></td><td>Apple distinguishes on-device, private-cloud, and larger cloud models. They are not a single checkpoint with one sparsity mechanism. Product capabilities do not establish the cloud models' attention or KV hierarchy.</td></tr>
-            <tr><th scope="row">Liquid AI / Zyphra</th><td><a href="https://www.liquid.ai/blog/lfm3">LFM3</a>; <a href="https://zyphra.com/our-work/zaya1.5-8b-diffusion">ZAYA1.5-8B-Diffusion</a></td><td>These give small-model and non-purely-autoregressive reference points. LFM3 uses different sequence-mixing operators in one backbone. ZAYA uses compressed convolutional attention with a causal prefix and bidirectional candidate blocks during generation. The per-step causal decode cost at the top of this article does not apply to the latter.</td></tr>
-          </tbody>
-        </table>
+      <h2 id="traffic">How many bytes does a sparse query read?</h2>
+      <p>Let’s put numbers on the head-sharing decision in NSA. I’ll use a hypothetical grouped-query attention (GQA) layer <a href="#ref-gqa">[5]</a> with 32 query heads and eight KV heads. Four queries share each KV head. Each key and each value contains 128 numbers, with two bytes per number. For one request and one layer, a dense pass over the cache reads the following payload if each entry is fetched once.</p>
+      <div class="equations">
+        <span>Bytes per KV pair = 2 × 128 × 2 = 512</span>
+        <span>Dense reads = 32,768 × 8 × 512 = <b>128 MiB</b></span>
       </div>
 
-      <div class="post-table-scroll" role="region" aria-label="Attention evidence for major Chinese language models" tabindex="0">
-        <table class="post-table">
-          <caption>China: Open weights and closed flagships from the same team are assessed separately</caption>
-          <thead><tr><th scope="col">Team / family</th><th scope="col">Representative versions and sources</th><th scope="col">Confirmed attention mechanisms</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">DeepSeek</th><td><a href="https://arxiv.org/abs/2609.19969">V4.1-Flash</a>, <a href="https://arxiv.org/abs/2606.19348">V4-Pro/Flash</a>, <a href="https://arxiv.org/abs/2512.02556">V3.2</a>; <a href="https://api-docs.deepseek.com/zh-cn/updates/">December 14 API update</a></td><td>V3.2 uses MLA + DSA; V4 uses CSA/HCA + SWA. The V4.1 report describes CSA2, SWA, cross-layer sharing, and FP4 KV. The December 14 release notes do not establish additional layer parameters.</td></tr>
-            <tr><th scope="row">Alibaba Qwen</th><td><a href="https://github.com/QwenLM/Qwen4">Qwen4-Max, the Qwen4 open-weight family, and Qwen3.8-Flash-Next</a>; <a href="https://huggingface.co/Qwen/Qwen3.5-35B-A3B">Qwen3.5</a></td><td>Representative Qwen3.5 configs use GDN + Gated Attention. <a href="https://huggingface.co/Qwen/Qwen4-35B-A3B">Qwen4-35B-A3B</a> uses 3:1 GDN/QSA with a 512-microblock budget. This open-weight config does not establish Max's per-layer budgets.</td></tr>
-            <tr><th scope="row">Moonshot / Kimi</th><td><a href="https://github.com/MoonshotAI/Kimi-K3">K3</a>, <a href="https://huggingface.co/moonshotai/Kimi-K3.1-Pro">K3.1 Pro</a>, <a href="https://arxiv.org/abs/2510.26692">Kimi Linear</a></td><td>K3 uses KDA + Gated MLA. K3.1 Pro replaces the latter group with Gated DSA. Account for state by model and layer type instead of labeling the whole stack linear.</td></tr>
-            <tr><th scope="row">MiniMax</th><td><a href="https://arxiv.org/abs/2612.11484">M4</a>; <a href="https://arxiv.org/abs/2606.13392">MSA</a> and <a href="https://arxiv.org/abs/2612.07395">MSA2</a></td><td>M4 uses MSA2 with a two-layer lookahead. The earlier MSA's group-level block selection and M4's compressed, shared KV do not have the same cache interface. Verify technical reports and downloadable artifacts separately.</td></tr>
-            <tr><th scope="row">Zhipu / Z.ai</th><td><a href="https://docs.z.ai/guides/llm/glm-5.4">GLM-5.4 API</a>; <a href="https://huggingface.co/zai-org/GLM-5.3">GLM-5.3</a> and <a href="https://huggingface.co/zai-org/GLM-5.3-Flash">open-weight 5.3-Flash</a></td><td>GLM-5.3 follows the DSA approach. 5.3-Flash is a separately pretrained linear–sparse hybrid, not just a smaller version of the large model. The <a href="https://z.ai/blog/glm-5.4">GLM-5.4 Loop Transformer disclosure</a> does not itself establish the per-layer indexing budget or KV sharing rules.</td></tr>
-            <tr><th scope="row">ByteDance Seed / Doubao</th><td><a href="https://seed.bytedance.com/en/seed_model_portfolio">Seed2.1 / Doubao family</a>; <a href="https://github.com/ByteDance-Seed/seed-oss">Seed-OSS</a></td><td>Seed2.1's query selection and KV format are unconfirmed. Seed-OSS describes RoPE + GQA; that is not evidence that Doubao's flagship uses the same mask.</td></tr>
-            <tr><th scope="row">Tencent Hunyuan / Hy</th><td><a href="https://huggingface.co/tencent/Hy4">Hy4 release</a>, <a href="https://huggingface.co/tencent/Hy4-preview">Hy4 Preview</a>, <a href="https://cloud.tencent.com/document/product/1823/132252">Hy4 Flash API</a></td><td>The released Hy4's card confirms Gated DSA + <a href="https://arxiv.org/abs/2603.12201">IndexCache</a> and a sparse top-2,048 budget. Sharing an index across layers is not equivalent to sharing all KV. The Flash API requires separate evidence.</td></tr>
-            <tr><th scope="row">Baidu ERNIE</th><td><a href="https://huggingface.co/baidu/ERNIE-5.5-Flash-Preview">ERNIE 5.5 Flash Preview</a>; <a href="https://huggingface.co/baidu/ERNIE-5.5-Flash-Base">Flash Base</a></td><td>Of 43 layers, 37 use HCA and six use MLA-DSA. Layers that retain a lower-resolution distant history need a different cache pool from layers that select original positions. This does not describe every ERNIE release hosted by Qianfan.</td></tr>
-            <tr><th scope="row">StepFun</th><td><a href="https://www.stepfun.com/step-5/">Step 5</a>, <a href="https://platform.stepfun.com/blog/inside-step-5-preview">Step 5 Preview</a>, <a href="https://static.stepfun.com/blog/step-3.5-flash/">Step 3.5 Flash</a></td><td>Step 5 discloses short windows in most layers and sparse scoring of contiguous blocks in the rest. The Preview technical note reports three efficient layers per sparse global layer, not necessarily the released model's per-layer config.</td></tr>
-            <tr><th scope="row">Xiaomi MiMo</th><td><a href="https://huggingface.co/XiaomiMiMo/MiMo-V2.6-Pro-RL/blob/main/config.json">MiMo-V2.6-Pro-RL</a>; <a href="https://github.com/XiaomiMiMo/MiMo-V2-Flash">MiMo-V2-Flash</a></td><td>Published configs and reports show a sliding-window/global mix. Check the window, layer ratio, and K/V dimensions per version. Looping layers and restricting access to history are different design choices.</td></tr>
-            <tr><th scope="row">Meituan LongCat</th><td><a href="https://github.com/meituan-longcat/LongCat-2.0">LongCat-2.0</a>, <a href="https://github.com/meituan-longcat/Longcat-Flash-Thinking-ZigZag">Flash-Thinking-ZigZag</a></td><td>Version 2.0 introduces LSA to reduce DSA's scoring cost at long sequence lengths. ZigZag studies streaming sparsity separately. Earlier Flash, ZigZag, and 2.0 do not share one selection budget.</td></tr>
-            <tr><th scope="row">Ant Group inclusionAI</th><td><a href="https://huggingface.co/inclusionAI/Ling-3.2-flash">Ling-3.2-Flash</a></td><td>63 KDA layers and nine Gated MLA layers (7:1). Fixed-size state coexists with point-addressable latent KV.</td></tr>
-            <tr><th scope="row">Huawei Pangu / China Telecom TeleAI</th><td><a href="https://huggingface.co/openpangu/openPangu-Ultra-MoE-718B-model">openPangu-Ultra-MoE</a>; <a href="https://github.com/XingChen-AGI/Xing4.1-Preview">Xing4.1-Preview</a></td><td>For Pangu, use public model configs rather than inferring attention from Ascend deployment. Xing4.1 publicly confirms MLA + DSA.</td></tr>
-            <tr><th scope="row">iFlytek / Kuaishou</th><td><a href="https://huggingface.co/XHToken/Spark-X2.6-4B">Spark-X2.6-4B</a>; <a href="https://ir.kuaishou.com/static-files/51eda7e7-a9e8-43c1-b688-43f131104d98#page=4">KAT-Coder-Pro V2</a></td><td>Evidence for the open Spark X2.6 does not carry over to the entire Spark API family. Kuaishou's official announcement confirms the product launch, not the per-layer mask or KV format.</td></tr>
-            <tr><th scope="row">SenseTime / 360</th><td><a href="https://largemodel.sensetime.com/product/APIService/document/356/">SenseNova V6.5 Pro</a>; <a href="https://ai.360.com/open/zh/models/360zhinao/360zhinao-pro">360 Zhinao Pro</a></td><td>The APIs are documented, but that evidence does not establish their attention selection or state layout. Reselling or routing other teams' models does not make them in-house architectures.</td></tr>
-            <tr><th scope="row">Research and domain-specific ecosystems</th><td><a href="https://huggingface.co/internlm/Intern-S2-Preview">Shanghai AI Lab Intern-S2-Preview</a>, <a href="https://huggingface.co/openbmb/MiniCPM-V-4.6">OpenBMB MiniCPM-V 4.6</a>, <a href="https://huggingface.co/baichuan-inc/Baichuan-M3-235B/blob/main/config.json">Baichuan M3</a></td><td>Intern-S2's <a href="https://huggingface.co/internlm/Intern-S2-Preview/blob/main/modeling_interns2_preview.py">public implementation</a> distinguishes linear state from conventional KV. For MiniCPM and Baichuan, check the respective text backbone and config. Compressing visual tokens does not establish sparsity in text attention.</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p><strong>International reference points:</strong> France's <a href="https://docs.mistral.ai/models">Mistral Large 4, Small 4, Ministral</a> sit alongside the earlier Mistral 7B; do not assume the 7B window. For Large 4, consult the <a href="https://huggingface.co/mistralai/Mistral-Large-4-1T-A52B/blob/main/config.json">open configuration</a>. Canada's <a href="https://docs.cohere.com/docs/command-a-plus">Cohere Command A+</a> publishes a <a href="https://huggingface.co/CohereLabs/command-a-plus-05-2026-w4a4/blob/main/config.json">weight configuration</a> with a window field. Israel-based AI21's <a href="https://arxiv.org/abs/2403.19887">Jamba</a> and UAE-based TII's <a href="https://huggingface.co/tiiuae/Falcon-H1-34B-Instruct/blob/main/config.json">Falcon-H1</a> provide open examples of SSM–attention hybrids. These comparisons help avoid mistaking architectural variation for a regional distinction.</p>
-      <p>Public configs show that <strong>one model can allocate local windows, global retrieval, and recurrent state to different layers</strong>. That is why context length alone tells you little about a request's KV footprint. For a new version, I check the per-layer masks, head and layer sharing, and indexing granularity before measuring allocation in the serving engine. Leave closed flagships unclassified when the per-layer evidence is missing.</p>
+      <p>Now use 16-token pages. Each query chooses 128 pages, exactly 2,048 tokens. With perfect reuse inside a group, the kernel must fetch the <strong>union</strong> of the four page lists. If they agree, the payload is 8 MiB across all eight groups. Disjoint lists raise it to 32 MiB.</p>
+      <p>For this example, add a Quest-style min/max index to the GQA layer. Each page needs two 128-element vectors per KV head. Reading those bounds once per group costs another (32,768 / 16) × 8 × 512 = <strong>8 MiB</strong>. Try changing how often the heads agree.</p>
 
-      <h2 id="systems">6. Why fewer FLOPs may not translate into higher throughput</h2>
-      <p>Consider whole-page reads. Take 100 equally sized KV entries laid out in four pages of 25. Each of two queries selects four entries. Assume no cache hits and one read per touched page.</p>
-      <figure class="tech-figure" id="fig-page-io">
-        <strong class="fig-title">Both queries select 4%. How does placement change the read volume?</strong>
-        <div class="fig-row">
-          <b>One page</b>
-          <div class="fig-strip" role="img" aria-label="Page 1 has four selections. The other three have none, so only page 1 is read.">
-            <span class="picked">4 picked</span><span>0 picked</span><span>0 picked</span><span>0 picked</span>
-          </div>
+      <figure id="fig-shared-pages">
+        <div class="overlap-control" hidden>
+          <label for="overlap">Pages common to all four heads</label>
+          <strong id="count">64 of 128</strong>
+          <input id="overlap" type="range" min="0" max="128" step="16" value="64">
         </div>
-        <div class="fig-note">Read one page: 25 entries, or 25% of the bytes.</div>
-        <div class="fig-divider">
-          <div class="fig-row">
-            <b>Four pages</b>
-            <div class="fig-strip" role="img" aria-label="Each page has one selected entry. All four pages are read.">
-              <span class="picked">1 picked</span><span class="picked">1 picked</span><span class="picked">1 picked</span><span class="picked">1 picked</span>
-            </div>
-          </div>
-          <div class="fig-note">Read four pages: 100 entries, or 100% of the bytes.</div>
+        <div class="head-sets" role="img" aria-label="Four heads each request 128 pages. Each head shares 64 pages with the other heads and requests 64 unique pages. Their union is 320 pages.">
+          <div><span>Head 1</span><i style="--head:0"></i></div>
+          <div><span>Head 2</span><i style="--head:1"></i></div>
+          <div><span>Head 3</span><i style="--head:2"></i></div>
+          <div><span>Head 4</span><i style="--head:3"></i></div>
+          <div class="union"><b>Union</b><i></i></div>
         </div>
-        <figcaption><b>Figure 5</b> Each cell is a page and its number counts selected entries. Both queries are 96% sparse logically, but the second reads four times as much.</figcaption>
+        <div class="page-key"><span>Shared pages</span><span>Private pages</span></div>
+        <output id="traffic-readout" for="overlap">320 pages per group. All eight groups read 20 MiB of KV + 8 MiB of bounds = 28 MiB.</output>
+        <figcaption><b>Figure 3.</b> Each row shows one query head’s page requests in the same KV group. Pages are reordered to make overlaps visible. Every head gets the same 128-page budget at every slider position.</figcaption>
       </figure>
-      <p>This example isolates page granularity. On real workloads, I check four things before concluding that less compute means higher throughput.</p>
-      <ol>
-        <li><strong>Time indexing separately.</strong> Break out scoring, top-k, gather, and main attention by time and bytes moved. Distinguish shared indexes from ones recomputed per layer or head. At short context, sparse kernel launch and indirect addressing can cost more than the arithmetic they save.</li>
-        <li><strong>Count physical page reads.</strong> In addition to the logical selection rate, measure overlap between selected blocks, page utilization, effective bandwidth, and actual cache hit rate. Contiguous blocks make requests easier to coalesce, but large blocks can pull in more unused data.</li>
-        <li><strong>Measure quality separately from long-context cost.</strong> Compare time to first token (TTFT), time per output token (TPOT), P95/P99 latency, and throughput at the same context length, batch size, precision, and model version. Test multi-evidence retrieval, synthesis across documents, coding, and multi-turn agents. Vary where the evidence falls relative to compression-block boundaries. <a href="https://seed.bytedance.com/en/public_papers/periodic-weak-spots-phase-sensitivity-from-chunked-kv-cache-compression">Seed's study of compression-block phase</a> shows how an average retrieval score can hide periodic positional weaknesses.</li>
-        <li><strong>Then decide where state belongs.</strong> SWA supports rolling buffers or replay. Linear layers can checkpoint the state at a boundary. If a dynamic index can still retrieve any historical position, skipping KV this step does not make it safe to delete. <a href="https://arxiv.org/abs/2608.07009">HiSparse</a> keeps the full history in host memory; MiniMax's <a href="https://arxiv.org/abs/2612.09588">MFlashKV</a> fetches selected blocks from SSD.</li>
+
+      <p>The two endpoints give 16 MiB and 40 MiB. That’s a <strong>2.5× difference in bytes at identical sparsity</strong>. This is a data-volume model for a single decode step. It assumes cold data and perfect sharing, and excludes page tables, scratch space, and cache writes. Real memory transactions can differ. The example combines ideas from Quest and NSA to isolate one design choice.</p>
+      <p>One more distinction matters when fitting requests on a GPU. Even with perfect overlap, all 128 MiB of candidate KV plus 8 MiB of summaries must remain accessible for the next query. The <a href="../../kv-cache-storage-hierarchy/en/">KV cache storage hierarchy</a> determines where those bytes can live and how long a miss takes.</p>
+
+      <h2 id="systems">When does that save time?</h2>
+      <p>In <strong>prefill</strong>, the GPU processes many query positions together. Dense causal attention has <var>n</var>(<var>n</var> + 1) / 2 eligible pairs per head. FlashAttention uses tiled computation and online normalization to avoid writing the full score matrix to GPU memory <a href="#ref-flash">[6]</a>. A tile with one surviving entry can still require a full matrix multiply. That makes the number of <em>empty tiles</em> a useful metric when comparing masks. MInference profiles each attention head offline to choose a pattern, then builds the sparse indices for each prompt at runtime <a href="#ref-minference">[7]</a>.</p>
+      <p>In <strong>decode</strong>, the same request adds one query position per step. A simple break-even test for a bandwidth-limited layer is</p>
+      <div class="equations">
+        <span><var>T</var><sub>select</sub> + <var>B</var><sub>selected</sub> / <var>BW</var><sub>sparse</sub> &lt; <var>B</var><sub>dense</sub> / <var>BW</var><sub>dense</sub>.</span>
+      </div>
+      <p>This estimate assumes that selection finishes before the KV reads begin. <var>T</var><sub>select</sub> includes reading summaries and ranking pages. Both byte counts cover only KV payloads, and each bandwidth is the effective rate for that access pattern. If the sparse gather sustains half the dense bandwidth, reading half as many KV bytes already uses the entire time budget before selection. At short lengths I’d first measure how often the dense kernel wins.</p>
+      <p>This brings us back to the weight precision result. Imagine a 10 ms decode step that spends 4 ms on attention. Cutting attention time to 1 ms gives a 10 / 7 ≈ <strong>1.43×</strong> speedup. Suppose weight quantization cuts the other 6 ms to 3 ms. The same attention optimization now gives 7 / 4 = <strong>1.75×</strong>. This arithmetic illustrates why the relative gain can rise when other work gets cheaper. The timings are hypothetical. Quest’s measured results appear in Figures 9 and 10 of the paper <a href="#ref-quest">[1]</a>.</p>
+
+      <p>For a real deployment I’d replay the same prompts and continuations at several context lengths and batch sizes. I’d record time to first token, time per output token, and bytes read from GPU memory, including selection. Then I’d test retrieval, multi-hop tracing, and aggregation separately, as in RULER <a href="#ref-ruler">[8]</a>. A selector that finds one function definition may still lose the chain of calls that explains a bug.</p>
+      <p>My first plot would put <strong>quality against measured time per token</strong>, with one curve per page size. Two points with identical token budgets can have different output errors, different page overlap, and different latency. Those are precisely the points worth investigating.</p>
+
+      <h2 id="references">References</h2>
+      <ol class="references">
+        <li id="ref-quest">Tang et al. (2024). <a href="https://arxiv.org/abs/2406.10774">Quest: Query-Aware Sparsity for Efficient Long-Context LLM Inference</a>. See §3.4, <a href="https://arxiv.org/pdf/2406.10774#page=8">Figure 9</a>, <a href="https://arxiv.org/pdf/2406.10774#page=9">Figure 10</a>, and the <a href="https://github.com/mit-han-lab/Quest">authors’ implementation</a>.</li>
+        <li id="ref-mistral">Jiang et al. (2023). <a href="https://arxiv.org/abs/2310.06825">Mistral 7B</a>. See Table 1 and §2.</li>
+        <li id="ref-nsa">Yuan et al. (2025). <a href="https://arxiv.org/abs/2502.11089">Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention</a>. See §3.3 and §3.4.</li>
+        <li id="ref-dsa">DeepSeek-AI (2025). <a href="https://arxiv.org/abs/2512.02556">DeepSeek-V3.2: Pushing the Frontier of Open Large Language Models</a>. See §2.1–2.3.</li>
+        <li id="ref-gqa">Ainslie et al. (2023). <a href="https://arxiv.org/abs/2305.13245">GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints</a>.</li>
+        <li id="ref-flash">Dao et al. (2022). <a href="https://arxiv.org/abs/2205.14135">FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness</a>.</li>
+        <li id="ref-minference">Jiang et al. (2024). <a href="https://arxiv.org/abs/2407.02490">MInference 1.0: Accelerating Pre-filling for Long-Context LLMs via Dynamic Sparse Attention</a>.</li>
+        <li id="ref-ruler">Hsieh et al. (2024). <a href="https://arxiv.org/abs/2404.06654">RULER: What’s the Real Context Size of Your Long-Context Language Models?</a></li>
       </ol>
-      <p>To compare models, make a layer-by-layer inventory: <strong>What can be discarded, what can be compressed, and what must be kept for a future query?</strong> The next article, <a href="../../kv-cache-storage-hierarchy/en/">KV Cache Storage Hierarchies</a>, looks at where these states live across SRAM, HBM, DRAM, and SSD, and how soon each must be recovered.</p>
     </article>
   </main>
 
-  <footer class="site-footer" lang="en">
-    Banner: <a href="https://commons.wikimedia.org/wiki/File:NOIRLab_HQ_Server_Racks_(6V6A0395-CC).jpg">NOIRLab HQ Server Racks</a> by NOIRLab/NSF/AURA/T. Slovinský, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, cropped
-  </footer>
-
-
-</body></html>
+  <footer class="site-footer">&copy; <span id="copyright-year">2026</span> Yufeng Gu</footer>
+  <script src="/copyright.js"></script>
+</body>
+</html>
