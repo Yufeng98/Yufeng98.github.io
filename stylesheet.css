@@ -423,8 +423,14 @@ strong {
 }
 
 .mentoring {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
   margin: 14px 0 0;
   text-align: center;
+  font-size: 15.5px;
+  text-wrap: balance;
 }
 
 .mentoring a {
@@ -945,6 +951,62 @@ main h1 {
 
 .post-table thead th {
   background: var(--rule-soft);
+}
+
+/* CUHK application guide */
+.phd-guide {
+  line-height: 1.65;
+}
+
+.phd-guide li + li {
+  margin-top: .6em;
+}
+
+.phd-guide ul {
+  padding-left: 1.35em;
+}
+
+.admission-dates {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  line-height: 1.4;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.admission-dates caption {
+  padding: .25em 0 .5em;
+  text-align: left;
+  font-weight: 600;
+}
+
+.admission-dates :is(th, td) {
+  border-bottom: 1px solid var(--rule);
+  padding: .55em .7em;
+  vertical-align: top;
+}
+
+.admission-dates thead {
+  background: var(--rule-soft);
+}
+
+.admission-dates tbody th {
+  font-weight: 400;
+}
+
+.admission-dates td {
+  width: 35%;
+  font-weight: 600;
+}
+
+.admission-dates time {
+  white-space: nowrap;
+}
+
+.phd-guide .guide-contact {
+  border-top: 1px solid var(--rule);
+  padding-top: 1em;
 }
 
 /* post indexes */
