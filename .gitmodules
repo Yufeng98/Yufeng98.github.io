@@ -1,5 +1,5 @@
 [submodule "blog"]
-	path = blog
+	path = external/myblog
 	url = git@github.com:Yufeng98/myblog.git
 [submodule "external/ai-architecture-system"]
 	path = external/ai-architecture-system

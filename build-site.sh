@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-blog_dir="$repo_root/blog"
+blog_dir="$repo_root/external/myblog"
 tutorial_dir="$repo_root/external/ai-architecture-system"
 publish_dir="$repo_root/public"
 
@@ -50,10 +50,13 @@ for forbidden in .git README.md tools; do
   fi
 done
 
-if [[ ! -f "$tutorial_target/index.html" || ! -f "$tutorial_target/docs/index.html" ]]; then
-  echo "build-site: tutorial landing page or documentation index is missing" >&2
-  exit 1
-fi
+# The Blog index points directly at these pages. Check before rsync --delete.
+for page in ai-architecture-system ai-architecture-system/docs ai-datacenter-survey modern-quantization-methods-in-llm tool-tutorial; do
+  if [[ ! -s "$stage_dir/blogs/$page/index.html" ]]; then
+    echo "build-site: missing blogs/$page/index.html, leaving public/ untouched" >&2
+    exit 1
+  fi
+done
 
 # The generated blog, chart and tutorial each use their own page template.
 python3 "$repo_root/scripts/public_footers.py" "$stage_dir"

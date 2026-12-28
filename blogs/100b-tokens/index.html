@@ -1,0 +1,113 @@
+<!DOCTYPE HTML>
+<html lang="en">
+
+<head>
+  <title>What I Learned from Burning Through 100B Tokens in a Week | Yufeng Gu</title>
+
+  <meta charset="utf-8">
+  <meta name="author" content="Yufeng Gu" />
+  <meta name="description" content="My agents used nearly 20 billion tokens in a single day across five or six projects. With an hour or two a day to review their work, how could I tell if they were heading in the right direction?">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" type="text/css" href="../../stylesheet.css" />
+  <link rel="canonical" href="https://yufeng98.github.io/blogs/100b-tokens/">
+
+  <link rel="icon" type="image/png" sizes="16x16" href="../../images/UM-16x16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="../../images/UM-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="../../images/UM-180x180.png">
+</head>
+
+<body>
+
+  <div class="hero">
+    <img class="hero-img" src="/images/banner-datacenter-wide.webp" width="2172" height="724"
+         alt="" decoding="async" fetchpriority="high">
+  </div>
+
+  <header class="home-header" lang="en">
+    <div class="wrap">
+      <a class="site-name" href="/">Yufeng Gu</a>
+      <button class="nav-toggle" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="home-nav" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <nav id="home-nav" class="home-nav" aria-label="Page sections">
+        <a href="/#research">Research</a>
+        <a href="/#news">News</a>
+        <a href="/#publications">Publications</a>
+        <a target="_blank" href="/files/Yufeng-Gu-CV.pdf">CV</a>
+        <a href="/blogs/" aria-current="location">Blog</a>
+        <a href="/miscellaneous/">Misc</a>
+      </nav>
+    </div>
+  </header>
+  <script src="/navigation.js"></script>
+
+  <main class="wrap">
+    <article class="post-prose">
+      <h1>What I Learned from Burning Through 100B Tokens in a Week</h1>
+      <p class="post-meta"><time datetime="2026-12-28">December 28, 2026</time></p>
+
+      <p>When I let my AI agents work flat out over a weekend, I usually spend three or four days of the following week catching up on what they did. Over the holidays this year, I had them working on five or six projects at once. In one week, they burned through 100 billion tokens. On the busiest day alone, they used nearly 20 billion.</p>
+
+      <p>In 2026, my company put no limits on token usage. I averaged 500 million tokens a day at work and sometimes hit a billion when I had a lot of projects going. The more I used AI, the more time I spent reviewing its work. If I’m going to walk a colleague through a result or discuss it with the team, I need to be able to explain what the agent tried, why it chose that approach, and how well it worked. Only then can I tell it what to change and where to go next.</p>
+
+      <h2>When can I leave an agent to its own devices?</h2>
+
+      <p>Earlier this year, I tried a few agent harnesses, including Humanize. They worked well for tasks that took a long time but had a clear goal.</p>
+
+      <p>In March, I entered AMD’s Kernel Competition. My task was to optimize the GEMM, MoE, and attention kernels. I gathered some AMD GPU specs and profiling tools for the agent to use. I also gave it a file where it could record what it learned from each attempt so it wouldn’t keep making the same mistakes.</p>
+
+      <p>The nice thing about kernel optimization is that you can make a change, run a benchmark, and see whether the kernel got faster or slower. If it got faster, the agent kept working from that version. If it got slower, the agent wrote down why the idea didn’t pan out and tried something else. With this simple hill-climbing loop, the agent could improve performance on its own, one step at a time.</p>
+
+      <p>Later in the year, more of my projects at work became exploratory. Sometimes I needed to see the first round of results just to figure out what question to ask next. It was hard to write a detailed spec up front and turn the whole project over to an agent. I went back to taking it one step at a time. I used harnesses less often, and my daily token usage dropped.</p>
+
+      <h2>Trying tokenmaxxing over the holidays</h2>
+
+      <p>Toward the end of the year, I learned that the company would start capping token usage in mid-January 2027. We were encouraged to use more of our first-party (1P) models, which we develop and host in-house and can use at a lower cost. The recommendation was to put the strongest available third-party model in charge of coordinating the work and have it delegate individual tasks to 1P models.</p>
+
+      <p>That left me December and the first part of January to try a little tokenmaxxing. I wanted to see how far I could push my projects in a short time while I still had unlimited tokens.</p>
+
+      <p>We’d just finished planning for the first half of 2027. Of the six or seven projects on the list, two or three built directly on earlier work and had clear enough goals that I felt comfortable letting agents run with them. I’d also come across two emerging research topics over the past six months. Both were a long way from production, but I wanted to give the agents a chance to explore them too.</p>
+
+      <h2>How I divided up the work</h2>
+
+      <p>When I put together a swarm of agents for each project, I borrowed a few ideas from the Claude team’s blog post on Agent Teams. As I recall, Anthropic had about 5,000 employees at the time and was running more than 40,000 agents a day. That worked out to close to 10 agents per person, with some people running 50 to 100 each.</p>
+
+      <p>I gave each team six roles.</p>
+
+      <ul>
+        <li><strong>Coordinator.</strong> I used Claude Opus 5.5 or GPT 6.3 Astra with Ultra mode on to break down the work and direct multiple executors.</li>
+        <li><strong>Executor.</strong> Claude Opus 5.5 handled implementation with reasoning effort set to <code>xhigh</code> and Ultra mode off.</li>
+        <li><strong>Reviewer.</strong> I paired each executor with its own GPT 6.3 Astra reviewer for an independent check of its work.</li>
+        <li><strong>Documentation agent.</strong> Claude Opus 5.5 ran in Ultra mode and updated the docs every other day so I could follow each project’s progress.</li>
+        <li><strong>De-slop agent.</strong> Once a day, Claude Opus 5.5 removed unnecessary changes to keep the worktree clean. I used <code>xhigh</code> with Ultra mode off.</li>
+        <li><strong>Monitor agent.</strong> Gemini 4 Neon tracked CPU, memory, swap, and disk usage across all the servers.</li>
+      </ul>
+
+      <p>Ultra mode already supports Agent Teams, so why set up my own? In my experience, Ultra mode typically ran fewer than ten agents at a time. That got tight when I had several tasks going in parallel. I also wanted a different model to review each executor’s work as soon as it finished. I borrowed that idea from Humanize, and GPT 6.3 Astra worked well as the reviewer.</p>
+
+      <h2>What could I get done in an hour or two a day?</h2>
+
+      <p>With five or six projects running in parallel, I doubt I could have kept up with the agents even if I’d spent every working day at my desk. Over the holidays, I usually spent an hour or two a day checking which agents were stuck and clearing the most pressing blockers.</p>
+
+      <p>Most of the trouble came from infrastructure. We have specific commands for connecting to different servers, a dedicated tool for web searches, and proxies for GitHub and other sites. An agent would often stop halfway through a task and wait for my approval. What puzzled me was that the exact same operation would go through in one session and need my approval in another. I still don’t know why.</p>
+
+      <p>I also learned that spelling out each agent’s responsibilities in the swarm documentation didn’t mean the agents would stick to them. From now on, I’ll spell out who does what in <code>AGENTS.md</code>, along with any other rules the agents need to follow.</p>
+
+      <p>The agents I worried about most were the ones that kept going. A stuck agent is easy to spot, and sometimes one click gets it moving again. An agent heading in the wrong direction can happily spend days writing code, reviewing changes, and updating the docs. Every few days, I had time to ask a few basic questions to see whether we were still on track. If a project had drifted off course, an hour or two that day might not be enough to turn it around.</p>
+
+      <p>I know I burned through 100 billion tokens in a week. How much progress did I actually make? I’ll have to wait until after the holidays, when I’ve had time to go through the results. It used to take me three or four days to catch up on a weekend’s worth of AI work. This time, five or six projects ran for a full week. I’d become the biggest bottleneck.</p>
+
+      <p>Once the token limits kick in, I plan to switch most of my subagents to our in-house 1P models. I’ll probably keep Claude Opus and GPT Astra in the coordinator and reviewer roles.</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">&copy; <span id="copyright-year">2026</span> Yufeng Gu</footer>
+  <script src="/copyright.js"></script>
+
+</body>
+
+</html>
