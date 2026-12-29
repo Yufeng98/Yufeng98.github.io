@@ -1,0 +1,85 @@
+.strips > div {
+  display: grid;
+  grid-template-columns: 6.7em 1fr;
+  align-items: center;
+  margin: .6rem 0;
+}
+
+.strips b { font-weight: 600; }
+
+.cells {
+  --n: 16;
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  height: 1.5rem;
+  background: linear-gradient(to right, #dfe6ed calc(100% - 2px), transparent 0) 0 0 / calc(100% / var(--n)) 100%;
+}
+
+.cells i { background: var(--link); border-right: 2px solid white; }
+.cells.pooled { --n: 4; }
+.pooled i { background: var(--teal); }
+
+.layers {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: .3rem;
+  text-align: center;
+}
+
+.layers > div {
+  display: grid;
+  grid-template-columns: 1fr 3fr;
+  gap: 2px;
+}
+
+.layers b,
+.layers span {
+  padding: .45em 0;
+  color: var(--ink-2);
+  background: #e1e8ef;
+}
+
+.layers b { background: var(--teal); color: white; }
+.layers > div:first-child b { background: var(--link); }
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1.15rem;
+  font-size: .94rem;
+  margin: .6rem 0 1rem;
+}
+
+.key span::before {
+  content: "";
+  display: inline-block;
+  width: .75em;
+  height: .75em;
+  background: var(--link);
+  margin-right: .35em;
+}
+
+.key span:nth-child(2)::before { background: var(--teal); }
+.key span:last-child::before { background: #e1e8ef; }
+
+.signed i { position: absolute; }
+.signed::after {
+  position: absolute;
+  content: "";
+  height: 100%;
+  left: 50%;
+  border-left: 1px solid var(--ink);
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: .9em;
+  margin-top: .3rem;
+}
+
+@media (max-width: 34rem) {
+  .layers > div { grid-template-columns: 1fr; }
+  .layers { font-size: .88rem; }
+}

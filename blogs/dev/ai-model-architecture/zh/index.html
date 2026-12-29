@@ -1,0 +1,234 @@
+<!DOCTYPE HTML>
+<html lang="zh-CN">
+
+<head>
+  <meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+  <meta name="referrer" content="no-referrer">
+  <title>AI 模型架构演变 | Yufeng Gu</title>
+
+  <meta charset="utf-8">
+  <meta name="author" content="Yufeng Gu" />
+  <meta name="description" content="对照 33 个开放权重模型的注意力、专家路由与循环深度，分析不同架构如何影响 KV 缓存、访存和执行次数。">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" type="text/css" href="/stylesheet.css" />
+  <link rel="canonical" href="https://yufeng98.github.io/blogs/dev/ai-model-architecture/zh/">
+  <link rel="alternate" hreflang="en" href="https://yufeng98.github.io/blogs/dev/ai-model-architecture/">
+  <link rel="alternate" hreflang="zh-CN" href="https://yufeng98.github.io/blogs/dev/ai-model-architecture/zh/">
+  <link rel="alternate" hreflang="x-default" href="https://yufeng98.github.io/blogs/dev/ai-model-architecture/">
+
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32" href="/images/meta.ico">
+  <link rel="apple-touch-icon" sizes="160x160" href="/images/meta-touch.png">
+  <script src="/blogs/dev/language.js" defer></script>
+  <link rel="stylesheet" href="../survey.css">
+  <script type="module" src="../survey.js"></script>
+</head>
+
+<body>
+
+  <div class="hero">
+    <img class="hero-img" src="/images/banner-meta-data-center.jpg" width="1800" height="1080"
+         alt="" decoding="async" fetchpriority="high">
+  </div>
+
+  <header class="home-header" lang="en">
+    <div class="wrap">
+      <a class="site-name" href="/">Yufeng Gu</a>
+      <button class="nav-toggle" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="home-nav" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <nav id="home-nav" class="home-nav" aria-label="Page sections">
+        <a href="/#research">Research</a>
+        <a href="/#news">News</a>
+        <a href="/#publications">Publications</a>
+        <a target="_blank" href="/files/Yufeng-Gu-CV.pdf">CV</a>
+        <a href="/blogs/dev/" aria-current="location">Blog</a>
+      </nav>
+    </div>
+  </header>
+  <script src="/navigation.js"></script>
+
+  <main class="wrap">
+    <article class="post-prose model-survey">
+      <h1>AI 模型架构演变</h1>
+      <p class="post-meta"><time datetime="2026-12-29">2026 年 12 月 29 日</time> · <a href="../" lang="en" hreflang="en">English</a> / <span aria-current="page">中文</span></p>
+
+      <p>Kimi K3 和 K3.1 Pro 的架构有什么区别？两者都是 2.8 万亿参数，每个 MoE 层都为一个 token 从 896 个专家里选 16 个，连层数都一样。处理长上下文时，一个关键区别藏在 93 层中的 24 层里。K3 在这些层读完整段历史，K3.1 Pro 则学会了挑选要读的位置。</p>
+
+      <p>每次看到新模型发布，我都想知道，生成下一个 token 时，硬件究竟要做多少事？我一般从三个问题入手。之前的 token 留下了什么状态？当前 token 会用到哪些权重？同一组权重要执行几遍？</p>
+
+      <nav class="family-nav" aria-label="按模型系列跳转">
+        <a href="#deepseek">DeepSeek</a>
+        <a href="#kimi">Kimi</a>
+        <a href="#minimax">MiniMax</a>
+        <a href="#qwen">Qwen</a>
+        <a href="#meta">Llama / Muse</a>
+        <a href="#gemma">Google / Gemma</a>
+        <a href="#oss">OpenAI gpt-oss</a>
+        <a href="#nemotron">NVIDIA Nemotron</a>
+        <a href="#glm">GLM</a>
+        <a href="#thinking">Thinking Machines</a>
+      </nav>
+
+      <h2 id="compare">对比两个模型版本</h2>
+
+      <div class="model-comparison" hidden>
+        <div data-picks>
+          <select aria-label="第一个模型版本"></select>
+          <select aria-label="第二个模型版本"></select>
+        </div>
+        <div class="model-grid" aria-live="polite"></div>
+      </div>
+
+      <p class="comparison-key scope"><strong>16/896 + 2</strong> 表示从 896 个路由专家里选 16 个，另外两个共享专家始终参与计算。深度只统计解码时的文本主干，不含视觉编码器和预测头。箭头左侧是独立的权重层数，右侧是实际执行次数。Nemotron 按单个模块计数。点击模型名可以跳到对应的分析，点击原始资料可以查看配置或模型卡。</p>
+
+      <h2 id="history">一个 token 会留下什么？</h2>
+
+      <p>普通因果注意力会在每一层保存键和值（KV），留给后续的查询使用。<a href="https://arxiv.org/abs/2305.13245">分组查询注意力</a>（GQA）让多个查询头共用一个 KV 头，缩小了每条记录。滑动窗口限制要保留多少条记录。稀疏索引决定每次查询读哪些记录。具有递归状态的线性注意力层则不断更新一份大小与序列长度无关的状态。同一个模型可以同时用上好几种办法。</p>
+
+      <h3 id="deepseek">DeepSeek · 从压缩单条记录到跨层复用</h3>
+
+      <p><a href="https://arxiv.org/abs/2405.04434">DeepSeek-V2</a> 引入了多头潜在注意力（MLA）。优化过的实现只需缓存一份低维向量和单独的旋转位置编码分量，省去了逐头存放完整 K 和 V 的开销。在 <a href="https://huggingface.co/deepseek-ai/DeepSeek-V3/blob/e815299b0bcbac849fa540c768ef21845365c9eb/config.json">V3</a> 中，两部分分别有 512 和 64 个元素。每个元素占两字节，算下来每层每个 token 的缓存是 <strong>1,152 字节</strong>，未计元数据。V2 的 MoE 从 160 个路由专家中选 6 个，另有 2 个共享专家。<a href="https://arxiv.org/abs/2412.19437">V3</a> 改成 256 选 8，外加 1 个共享专家。</p>
+
+      <p><a href="https://huggingface.co/deepseek-ai/DeepSeek-V3.2">V3.2</a> 增加了 DeepSeek Sparse Attention（DSA）。轻量索引器先给历史位置打分，再选出最多 <a href="https://huggingface.co/deepseek-ai/DeepSeek-V3.2/blob/a7e62ac04ecb2c0a54d736dc46601c5606cf10a6/config.json">2,048 个位置</a>做开销更大的注意力计算。这一轮没选中的 token，十轮之后仍可能被选中。因此，仅凭每步稀疏读取的预算，推不出服务端可以安全丢弃多少缓存。</p>
+
+      <p><a href="https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro">V4-Pro</a> 把选择的单位也改了。<a href="https://huggingface.co/blog/deepseekv4">压缩稀疏注意力（CSA）层</a>每四个 token 产生一条压缩记录，再从中选出最多 1,024 条。高压缩注意力（HCA）层每 128 个 token 才产生一条记录，查询时则读所有压缩记录。两者都保留了处理近期 token 的局部路径。读取 1,024 个汇聚后的向量，与逐个读取 4,096 个原始 token，计算内容已有区别。</p>
+
+      <p><a href="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash">V4.1-Flash</a> 将主干分成 20 层因果编码器和 20 层解码器。解码器的全局 KV 来自编码器的最终输出，处理提示词时因此可以省去解码器的大量计算。按照 DeepSeek 公布的数据，每个 token 在预填充阶段激活 80 亿参数，解码时激活 160 亿。CSA2 又把生成 KV、重新筛选候选位置、复用已有选择这几件事分开，允许跨层共享。<a href="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/1589ebaad349c28fa53ee02584ff0b48c1728522/config.json">12 月的版本</a>仍沿用这套结构。估算带宽时，需要分开统计生成缓存、更新索引和执行注意力的次数。</p>
+
+      <h3 id="kimi">Kimi · 保留循环状态，改变检索方式</h3>
+
+      <p><a href="https://huggingface.co/moonshotai/Kimi-K2.7-Code/blob/74797c9c62378b951a1f6fcf5c4631024e9b8bef/config.json">K2.7-Code</a> 使用 MLA。另一条研究路线 <a href="https://huggingface.co/moonshotai/Kimi-Linear-48B-A3B-Instruct">Kimi Linear</a> 在 <a href="https://arxiv.org/abs/2412.06464">Gated DeltaNet</a> 的基础上发展出 Kimi Delta Attention（KDA）。可以把它的状态想成一块小型联想存储器。每来一个键，先用已有状态预测对应的值，再把预测误差写回去。细粒度的门控决定旧信息保留多少。这份状态的维度固定，后续查询在这一层没法通过位置直接取回任意一个老 token。</p>
+
+      <p><a href="https://huggingface.co/moonshotai/Kimi-K3">K3</a> 把 69 层 KDA 和 24 层门控 MLA 组合起来。<a href="https://huggingface.co/moonshotai/Kimi-K3.1-Pro">K3.1 Pro</a> 将后面这类需要遍历历史的 24 层换成门控 DSA，索引预算为 2,048。两者都保留两个共享专家，路由部分都是 896 选 16。如果要测试这次改动，我会固定批量和生成长度，逐步加长输入，并把索引耗时与读取选中数据的耗时分开测。</p>
+
+      <h3 id="minimax">MiniMax · 一次稀疏读取的单位是什么？</h3>
+
+      <p><a href="https://huggingface.co/MiniMaxAI/MiniMax-Text-01">MiniMax-Text-01</a> 交替使用 Lightning Attention 和 softmax 注意力。<a href="https://huggingface.co/MiniMaxAI/MiniMax-M2.5/blob/36f171c15db66576b4b40a4011eb77fe9ac770c2/config.json">M2.5</a> 采用 GQA，48 个查询头共用 8 个 KV 头。<a href="https://huggingface.co/MiniMaxAI/MiniMax-M3/blob/8f11016727d9e05be3ca12d45ce8ad88ccb2bafe/config.json">M3</a> 的前三层保留全注意力，其余 57 层采用 MiniMax Sparse Attention（MSA）。<a href="https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash">M3.1-Flash</a> 的 60 层全部采用 MSA。它的 MoE 层从 128 个专家中选 4 个，另有 1 个共享专家。</p>
+
+      <p><a href="https://arxiv.org/abs/2606.13392">MSA</a> 允许每个 GQA 分组独立选块。<a href="https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash/blob/ce7f4df87d2e05262f5775f373dac4772f134041/config.json">M3.1-Flash 的配置</a>给出 16 个块，每块 128 个位置。选中某块后，模型仍对其中各个位置的键和值计算注意力。这里的 128 是检索粒度，在 DeepSeek HCA 中，128 则是压缩倍率。</p>
+
+      <h3 id="qwen">Qwen · 排布相同，读取不同</h3>
+
+      <p><a href="https://huggingface.co/Qwen/Qwen3.5-35B-A3B">Qwen3.5-35B-A3B</a> 每四层一组，前三层是 Gated DeltaNet，第四层是门控注意力。<a href="https://huggingface.co/Qwen/Qwen4-35B-A3B">Qwen4-35B-A3B</a> 也重复十组，但第四层换成 Qwen Sparse Attention（QSA）。模型卡给出的预算是 512 个块，每块四个 token。配置中这些位置仍标作 <code>full_attention</code>，还要看索引器字段和实现，才能知道实际执行了什么。</p>
+
+      <figure>
+        <div class="model-graphic">
+          <div class="plot-label"><b>Kimi K3.1 Pro · DSA</b><span>2,048 × 1</span></div>
+          <div class="plot-bar grains" style="--step: calc(100% / 128)" aria-hidden="true"></div>
+          <div class="plot-label"><b>Qwen4 35B-A3B · QSA</b><span>512 × 4</span></div>
+          <div class="plot-bar grains" style="--step: calc(100% / 32)" aria-hidden="true"></div>
+          <div class="plot-label"><b>MiniMax M3.1-Flash · MSA</b><span>16 × 128</span></div>
+          <div class="plot-bar grains" style="--step: 100%" aria-hidden="true"></div>
+        </div>
+        <figcaption>图 1. 三种方案的名义预算都是 2,048 个位置。每行取其中 128 个位置来示意分组方式，从 128 个独立的位置到一整个连续块。不同分组的重叠、未填满的块和局部掩码都会影响最终流量。</figcaption>
+      </figure>
+
+      <p>做个思想实验。假设缓存每页存 128 个 token。逐个挑选 2,048 个位置，最分散时会碰到 2,048 页。按块读取时，一个分组选中 16 个按页对齐的块，只会碰到 16 页。这个极端例子比较的是覆盖页数。实际有多少次访存，还取决于算子实现、缓存行大小和不同分组的重叠程度。</p>
+
+      <h2 id="routing">一个 token 会用哪些权重？</h2>
+
+      <p>稀疏混合专家模型（MoE）的路由器给当前 token 打分，挑出一部分前馈网络参与计算。共享专家则每次都参与。部署时有两个数值得分开看。单个 token 走过的路径决定了相当一部分计算量，而整个批次选中专家的并集决定了这一步要用到哪些权重。</p>
+
+      <h3 id="meta">Meta · Llama 与 Muse</h3>
+
+      <p><a href="https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct">Llama 3.1 8B</a> 每层都使用稠密前馈网络。<a href="https://ai.meta.com/blog/llama-4-multimodal-intelligence/">Llama 4 Maverick</a> 将稠密层和 MoE 层交替排列。在 MoE 层，每个 token 从 128 个专家中选 1 个，再经过 1 个共享专家。注意力的排布另有规律。三层在分块内使用旋转位置编码，随后是一层<a href="https://huggingface.co/blog/llama4-release">不使用 RoPE 的全局注意力</a>。</p>
+
+      <p>即便同属 Muse，设计也有明显差别。<a href="https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/blob/4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa/config.json">Glimmer 1.5</a> 采用稠密前馈层，搭配 39 层局部注意力和 13 层全局注意力。<a href="https://huggingface.co/blog/meta-muse-spark-open">Muse Spark Open</a> 使用门控 GQA，128 个查询头共用 16 个 KV 头。它的路由器从 256 个专家里选 8 个。总参数 816B、每个 token 激活约 42B 这组数字只对应这个开放权重版本，不能直接套到其他 Muse 部署上。</p>
+
+      <p>假设一个批次有 32 个 token，每个 token 都独立地从 256 个专家中均匀抽取 8 个不同的专家。这个批次平均会用到 <code>256 × (1 − (1 − 8/256)³²) ≈ 163</code> 个不同的路由专家。单个 token 只用 8 个，一批 token 就可能用到专家池的大半。实际请求之间的路由有相关性，所以部署时我更想看真实负载下每个专家收到多少 token。</p>
+
+      <figure>
+        <div class="model-graphic">
+          <label for="batch-size">一次路由的 token 数<output for="batch-size" id="batch-value">32</output></label>
+          <input type="range" id="batch-size" min="1" max="128" value="32" disabled>
+          <div class="plot-label"><span>一个 token 使用的专家</span><b>8 / 256</b></div>
+          <div class="plot-bar"><span style="width:3.125%"></span></div>
+          <div class="plot-label"><span>预计整个批次使用的不同专家</span><b><output for="batch-size" id="expert-value">163.3</output> / 256</b></div>
+          <div class="plot-bar"><span class="warm" id="expert-bar" style="width:63.8%"></span></div>
+        </div>
+        <figcaption>图 2. 采用 Muse Spark Open 的专家数量，假设各个 token 独立且均匀地挑选专家。同一个专家即使被多次选中，第二条也只计一次。图中数值是理论期望，实际部署时的路由分布会有差别。</figcaption>
+      </figure>
+
+      <h3 id="gemma">Google · 从 Switch、Gemini 到 Gemma</h3>
+
+      <p>Google 的 <a href="https://www.jmlr.org/papers/v23/21-0998.html">Switch Transformer</a> 展示了每个 token 只选一个路由专家也能扩展到很大的模型。后来 Google 也公开了 <a href="https://blog.google/innovation-and-ai/products/google-gemini-next-generation-model-february-2024/">Gemini 1.5</a> 采用 MoE 的信息。这里提及 Gemini 是为了交代这条技术路线。要逐层核对路由和注意力的配置，可以看开放权重的 Gemma。</p>
+
+      <p><a href="https://arxiv.org/abs/2408.00118">Gemma 2</a> 交替使用局部和全局注意力，<a href="https://arxiv.org/abs/2503.19786">Gemma 3</a> 提高了局部层的比例。到 <a href="https://ai.google.dev/gemma/docs/core/model_card_4">Gemma 4</a>，31B 和 26B-A4B 的文本主干都采用五层局部接一层全局的排布。<a href="https://huggingface.co/google/gemma-4-31B-it/blob/842da3794eaa0b77d5f08bae87a17459d91ff475/config.json">31B</a> 是稠密模型，<a href="https://huggingface.co/google/gemma-4-26B-A4B-it/blob/4d7ae4984b7db7de8f8457170b3f1a419ee76d52/config.json">26B-A4B</a> 在稠密路径旁增加了一条 128 选 8 的 MoE 路径。两者放在一起，恰好能看清两个独立的设计选择。注意力决定一次查询能看到多远，路由决定前馈部分要算什么。</p>
+
+      <h3 id="oss">OpenAI · 算一算 gpt-oss 的 KV 缓存</h3>
+
+      <p><a href="https://openai.com/index/introducing-gpt-oss/">gpt-oss</a> 的两个版本很适合做对照。<a href="https://huggingface.co/openai/gpt-oss-20b/blob/6cee5e81ee83917806bbde320786a8fb61efebee/config.json">20b</a> 和 <a href="https://huggingface.co/openai/gpt-oss-120b/blob/b5c939de8f754692c1647ca79fbf85e8c1e70f8a/config.json">120b</a> 每层都选 4 个专家，但专家池从 32 个扩大到 128 个，层数从 24 增加到 36。二者都将 128 个 token 的滑动窗口和全注意力交替排列。每层有 64 个查询头、8 个 KV 头，头维度都是 64。</p>
+
+      <p>以 20b 为例，K 和 V 都用 BF16 时，一层保存一个 token 需要 <code>2 × 8 × 64 × 2 = 2,048</code> 字节。序列长度为 T 时，12 个全局层各自保留 T 个位置。如果运行时及时回收滑窗之外的数据，其余 12 层各自最多只要保留 128 个位置。到 131,072 个 token 时，两部分加起来是 <strong>3 GiB 加 3 MiB</strong>。窗口一满，后面的 3 MiB 就不会再增长。</p>
+
+      <figure>
+        <div class="model-graphic">
+          <label for="context-length">上下文长度（token 数）<output id="context-value" for="context-length">131,072</output></label>
+          <input id="context-length" type="range" min="10" max="17" step="1" value="17" disabled>
+          <div class="plot-label"><span>假设 24 层全部使用全局注意力</span><b id="all-size">6,144 MiB</b></div>
+          <div class="plot-bar"><span id="all-bar" style="width:100%"></span></div>
+          <div class="plot-label"><span>gpt-oss-20b · 12 层全局 + 12 层局部</span><b id="hybrid-size">3,075 MiB</b></div>
+          <div class="plot-bar"><span id="hybrid-bar" class="warm" style="width:50.05%"></span></div>
+        </div>
+        <figcaption>图 3. 单条序列的 KV 数据量，每个元素两字节。滑块每移动一格，序列长度翻倍或减半。未计模型权重、内存分配对齐、临时空间和副本。若运行时保留滑窗外的数据，实际占用还会增加。</figcaption>
+      </figure>
+
+      <h3 id="nemotron">NVIDIA Nemotron · 先确认一层指什么</h3>
+
+      <p>常见解码器的一层里既有注意力也有 MLP。NVIDIA 的计数方式不同。<a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16/blob/2dc98e2afe4face0e4ce40972a915c45368bd34a/config.json">Nemotron 3 Super</a> 的 88 个模块里，有 40 个 Mamba-2 状态空间模块、40 个 MoE 模块和 8 个注意力模块。<a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16/blob/77df655d5e9f8362164ed14dd8b48f8bce657498/config.json">Ultra</a> 对应的数量分别是 48、48 和 12。把常规 KV 公式直接乘 88 或 108，会给根本不存 KV 的 MoE 也算上一份缓存。</p>
+
+      <p>两者都在 512 个路由专家中选 22 个，外加 1 个共享专家。为什么敢选这么多？看一下 <a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16">LatentMoE</a> 就更容易理解。Super 在路由路径上把宽度从 4,096 降到 1,024，Ultra 则从 8,192 降到 2,048。同等精度下，分发一个低维向量的数据量只有原来的四分之一。网络总流量还要看多少目的设备在远端，以及几个专家能否共用一次传输。<a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16">3.5 Super VL</a> 延续了 Super 的主干排布，并接入视觉编码器和连接模块。</p>
+
+      <h2 id="depth">同一组权重要执行几遍？</h2>
+
+      <p>KDA 的循环状态把信息从一个 token 传给下一个。循环 Transformer 在<strong>同一个 token 的前向计算中</strong>重复执行一组层。模型写出推理过程则会生成新的 token。三者都会增加时间维度上的依赖，其中第二种做法让不同深度上的几次计算共享了权重。</p>
+
+      <h3 id="glm">GLM · 同一系列里的两条路线</h3>
+
+      <p><a href="https://huggingface.co/zai-org/GLM-4.7/blob/602d01efcdd332c5238ca4bcede555defbe83eb7/config.json">GLM-4.7</a> 采用 GQA，路由专家是 160 选 8。<a href="https://huggingface.co/zai-org/GLM-5">GLM-5</a> 和 <a href="https://huggingface.co/zai-org/GLM-5.2/blob/cf457fa734ab149ffef225f80893eb38c6ff5cdc/config.json">5.2</a> 在历史 KV 上使用稀疏索引，专家改为 256 选 8。<a href="https://huggingface.co/zai-org/GLM-5.3-Flash/blob/46a050bec13002ad29ee795c16e61cf4fa3c4a9c/config.json">5.3-Flash</a> 将 34 层线性注意力和 11 层 DSA 混合使用。按版本号往后看，很容易猜测下一款旗舰模型只是把这套混合结构继续放大。</p>
+
+      <p>打开 <a href="https://huggingface.co/zai-org/GLM-5.4/blob/e123c583d8cea643b7fec941d9b4b925a4ca4c2b/config.json">GLM-5.4 配置</a>，找到 <code>loop_prelude_layers</code>、<code>loop_layers</code>、<code>loop_cycles</code> 和 <code>loop_coda_layers</code>。它们的值分别是 26、28、2 和 24。<a href="https://huggingface.co/zai-org/GLM-5.4">循环主干</a>采用带索引的注意力，存储 <strong>78 层独立权重</strong>，实际执行 <strong>26 + 2 × 28 + 24 = 106</strong> 层计算。这里没有计入视觉编码器和多 token 预测头。</p>
+
+      <p>这 28 层再跑一遍，就得再检索 28 次历史吗？<a href="https://raw.githubusercontent.com/zai-org/GLM-5/refs/heads/main/resources/model_54.png">GLM-5.4 的架构图</a>给出了答案。第一遍会留下压缩的 KV 和最多 2,048 个位置的索引。第二遍直接复用这些位置的历史信息，同时为最近 128 个 token 重新生成局部 KV。新的查询对这两部分一起做一次 softmax。这样一来，层的执行次数增加了，索引器却不用跟着再跑一遍。</p>
+
+      <h3 id="thinking">Thinking Machines · 把深度变成变量</h3>
+
+      <p>第一代 <a href="https://huggingface.co/thinkingmachines/Inkling">Inkling</a> 混用局部和全局注意力，路由部分 256 选 6，另有两个共享专家。<a href="https://huggingface.co/thinkingmachines/Inkling-2-Small">Inkling 2 Small</a> 有 48 层，专家是 384 选 8。<a href="https://huggingface.co/thinkingmachines/Inkling-2-Mini">Inkling 2 Mini</a> 只存 24 层权重，专家是 128 选 8，却把<a href="https://huggingface.co/thinkingmachines/Inkling-2-Mini/blob/main/config.json">中间 12 层</a>跑了三遍。这样累计执行的层数也达到了 48，和 Small 相同。两者的宽度、路由和权重复用方式仍然不同。</p>
+
+      <p><a href="https://huggingface.co/thinkingmachines/TML-d24-varloop-research">TML-d24-varloop 研究版本</a>允许推理时自行选择循环次数。权重固定，每多跑一遍，每个 token 的等效激活参数量就增加约 10 亿。比较不同遍数的效果时，要考虑模型训练时见过多少次这种情况。中期训练引入可变循环后，一到五遍的采样比例为 1∶2∶6∶2∶1，后训练则固定为三遍。</p>
+
+      <figure>
+        <div class="model-graphic">
+          <div class="plot-label"><b>独立权重层数</b><span>6 + 12 + 6 = 24</span></div>
+          <div class="layer-path" aria-hidden="true"><span style="--count:6">6</span><span class="core" style="--count:12">12</span><span style="--count:6">6</span></div>
+          <label for="passes">中间 12 层执行的遍数<output for="passes" id="pass-value">3</output></label>
+          <input type="range" id="passes" min="1" max="5" step="1" value="3" disabled>
+          <div class="plot-label"><b>每个 token 实际执行的层数</b><strong><output id="depth-value" for="passes">48</output></strong></div>
+          <div class="layer-path" id="variable-path" aria-hidden="true"><span style="--count:6">6</span><span class="core" style="--count:12">12</span><span class="core" style="--count:12">12</span><span class="core" style="--count:12">12</span><span style="--count:6">6</span></div>
+          <div class="legend">每个青绿色段都使用同一组 12 层权重。各段宽度表示在本行中的占比。</div>
+        </div>
+        <figcaption>图 4. 只有研究版可以调这个参数，Inkling 2 Mini 固定执行三遍。图中统计的是层数，无法直接等同于运行时间。</figcaption>
+      </figure>
+
+      <p>第二遍输入的隐状态已经变了，选中的专家也可能不同。共享权重能减小模型文件，但执行时仍有可能再从 HBM 读一遍。跨遍复用 KV 也需要专门的机制。评价循环模型的效率时，我会分别记录每一遍的专家分布、KV 分配量和生成一个 token 的耗时。</p>
+
+      <h2 id="method">下一个模型发布时，我会看什么</h2>
+
+      <p>看过这些配置后，有三个细节让我改变了读模型卡的习惯。标作 <code>full_attention</code> 的层可能带着稀疏索引器。Kimi 的 896 个路由专家处理的是一个 3,584 维的向量，只有主干宽度的一半。24 层权重也能执行 48 层计算。所以现在我会先画出一个 token 的计算路径，再去比较模型参数量。</p>
+
+      <p>针对真实负载，我会把输入长度固定下来，记录实际存活的 KV 数据峰值、每个解码步读取的字节数、一个批次访问的不同专家数，以及需要串行执行的层数。如果这四项全都变了，光看每秒生成多少 token，很难判断时间到底花在了哪里。</p>
+
+      <p class="scope">范围 · 2026 年 12 月。对比工具选取了 33 个开放权重版本，依据是文中链接的模型卡、技术报告及配置文件。文中的计算示例没有使用实测吞吐量，实际访存还取决于算子、精度与并行策略。</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">&copy; <span id="copyright-year">2026</span> Yufeng Gu</footer>
+  <script src="/copyright.js"></script>
+
+</body>
+
+</html>

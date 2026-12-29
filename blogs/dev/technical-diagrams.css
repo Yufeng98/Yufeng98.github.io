@@ -1,0 +1,126 @@
+/* Shared typography and interactive figures for the two long-context posts. */
+.post-prose {
+  --teal: #08776d;
+  --seafoam: #e5f4f0;
+  line-height: 1.72;
+}
+
+.post-prose h2,
+.post-prose h3 {
+  text-wrap: balance;
+  line-height: 1.3;
+}
+
+.post-prose h3 + p { margin-top: .5em; }
+.post-prose p { margin-block: .92em; }
+.post-prose p.post-meta { margin-top: .45em; }
+.post-prose code { font-size: .9em; }
+
+.post-prose .post-contents {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .25rem 1rem;
+  margin: 1.55rem 0;
+  border-color: var(--link);
+  background: var(--chip-bg);
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.equations {
+  display: grid;
+  gap: .35em;
+  margin: 1.25em 0;
+  text-align: center;
+  font: 1.06em/1.6 Georgia, "Times New Roman", serif;
+  text-wrap: balance;
+}
+
+.equations :is(sub, sup) {
+  font-size: .73em;
+  line-height: 0;
+}
+
+.post-prose figure {
+  margin: 1.7rem 0;
+  padding: 1.25rem 0 1rem;
+  border-block: 1px solid var(--chip-border);
+  font-size: 1rem;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  break-inside: avoid;
+}
+
+.post-prose figcaption {
+  margin-top: 1rem;
+  font-size: .95rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.plot-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+
+.pair,
+.control:not([hidden]) {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .15rem .65rem;
+  margin-top: .9rem;
+}
+
+.control:not([hidden]) { flex-wrap: wrap; }
+.control output { color: var(--link); font-weight: 700; }
+.control input { width: 100%; margin: 0; height: 1.8rem; accent-color: var(--link); }
+.control input:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+
+.track {
+  margin-top: .32em;
+  background: var(--rule-soft);
+  height: .85rem;
+  position: relative;
+  overflow: hidden;
+  border-radius: 2px;
+}
+
+.track i {
+  display: block;
+  height: 100%;
+  background: var(--link);
+}
+
+.track i.teal { background: var(--teal); }
+
+.post-prose .companion {
+  margin-top: 1.7em;
+  border-top: 1px solid var(--rule);
+  padding-top: 1em;
+  color: var(--ink-2);
+}
+
+.reading {
+  padding-left: 1.5rem;
+  font-size: .98rem;
+  line-height: 1.55;
+}
+
+.reading li { padding: .25em 0 .25em .25em; }
+.reading li:target { background: var(--venue-bg); }
+.reading li::marker { color: var(--muted); }
+
+@media (max-width: 32rem) {
+  .post-prose .post-contents { grid-template-columns: 1fr; }
+  .equations { font-size: .98em; }
+  .post-prose figure { font-size: .95rem; }
+  .control label { flex: 1; }
+  .pair b { white-space: nowrap; }
+}
+
+@media print {
+  .control input { display: none; }
+  .post-prose figure { print-color-adjust: exact; }
+}

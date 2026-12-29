@@ -1,0 +1,100 @@
+<!DOCTYPE HTML>
+<html lang="zh-CN">
+
+<head>
+  <meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+  <meta name="referrer" content="no-referrer">
+  <title>一周用掉 1,000 亿个 token，我学到了什么 | Yufeng Gu</title>
+
+  <meta charset="utf-8">
+  <meta name="author" content="Yufeng Gu" />
+  <meta name="description" content="五六个项目同时推进，AI agent 最忙的一天用了将近 200 亿个 token。每天只有一两个小时检查结果，我怎么知道它们有没有走偏？">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" type="text/css" href="/stylesheet.css" />
+  <link rel="canonical" href="https://yufeng98.github.io/blogs/dev/100b-tokens/zh/">
+  <link rel="alternate" hreflang="en" href="https://yufeng98.github.io/blogs/dev/100b-tokens/">
+  <link rel="alternate" hreflang="zh-CN" href="https://yufeng98.github.io/blogs/dev/100b-tokens/zh/">
+  <link rel="alternate" hreflang="x-default" href="https://yufeng98.github.io/blogs/dev/100b-tokens/">
+
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32" href="/images/meta.ico">
+  <link rel="apple-touch-icon" sizes="160x160" href="/images/meta-touch.png">
+  <script src="/blogs/dev/language.js" defer></script>
+</head>
+
+<body>
+
+  <div class="hero">
+    <img class="hero-img" src="/images/banner-meta-data-center.jpg" width="1800" height="1080"
+         alt="" decoding="async" fetchpriority="high">
+  </div>
+
+  <header class="home-header" lang="en">
+    <div class="wrap">
+      <a class="site-name" href="/">Yufeng Gu</a>
+      <button class="nav-toggle" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="home-nav" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <nav id="home-nav" class="home-nav" aria-label="Page sections">
+        <a href="/#research">Research</a>
+        <a href="/#news">News</a>
+        <a href="/#publications">Publications</a>
+        <a target="_blank" href="/files/Yufeng-Gu-CV.pdf">CV</a>
+        <a href="/blogs/dev/" aria-current="location">Blog</a>
+      </nav>
+    </div>
+  </header>
+  <script src="/navigation.js"></script>
+
+  <main class="wrap">
+    <article class="post-prose">
+      <h1>一周用掉 1,000 亿个 token，我学到了什么</h1>
+      <p class="post-meta"><time datetime="2026-12-28">2026 年 12 月 28 日</time> · <a href="../" lang="en" hreflang="en">English</a> / <span aria-current="page">中文</span></p>
+
+      <p>如果我让 AI agent 周末两天放开了跑，接下来的一周，我通常得花三四天才能把它们做过的事看完。今年年底放假，我让它们同时推进五六个项目。一周下来，一共用掉了 1,000 亿个 token。最多的一天就用了将近 200 亿。</p>
+
+      <p>2026 年，公司没有限制 token 用量。我平时上班平均一天用 5 亿个，项目多的时候也会用到 10 亿个。AI 用得越多，我花在检查结果上的时间就越长。要给同事讲一个结果，或者拿到组里讨论，我得说得清 agent 试过哪些办法，为什么这么选，效果又如何。自己想明白了，才知道接下来该让它改什么、往哪里走。</p>
+
+      <h2 id="autonomy">什么样的工作可以放心交给 agent？</h2>
+      <p>今年早些时候，我试了几套管理 agent 的框架，包括 Humanize。对于耗时长、目标明确的任务，这些框架用起来很顺手。</p>
+      <p>三月，我参加了 AMD 的 Kernel Competition，要优化 GEMM、MoE 和 attention 的算子。我给 agent 找了一些 AMD GPU 的硬件规格和性能分析工具，又准备了一个文件，让它记下每次尝试的经验，免得反复犯同样的错误。</p>
+      <p>优化算子的好处是，每改一次代码，跑一遍基准测试，就知道快了还是慢了。快了，就在这个版本上接着改。慢了，就记下这个想法为什么没奏效，再换个办法。靠着这样一个简单的爬山算法，agent 自己就能一点点把性能提上去。</p>
+      <p>后来，我在工作中接触到的探索性项目越来越多。有时候，得先看过第一轮结果，才知道下一步该问什么。要我一开始就把需求写得很详细，再把整个项目交给 agent，实在有些困难。于是又回到走一步看一步的工作方式。框架用得少了，每天的 token 用量也跟着降了下来。</p>
+
+      <h2 id="tokenmaxxing">趁假期试一试 tokenmaxxing</h2>
+      <p>临近年底，我得知公司会从 2027 年 1 月中旬开始限制 token 用量。公司鼓励我们多用内部开发和部署的自研模型（1P），成本低一些。推荐的做法是，让能力最强的第三方模型统筹，再把具体任务分给自研模型。</p>
+      <p>这么一算，还有十二月和一月上旬可以试试大家说的 tokenmaxxing。我想趁用量还没上限，看看短时间内能把手头的项目推进到哪一步。</p>
+      <p>我们刚做完 2027 年上半年的规划。列出来的六七个项目里，有两三个是沿着之前的工作继续做的，目标比较明确，我放心让 agent 自己跑。过去半年里，我还留意到两个刚兴起的研究方向。离实际部署都还远，我也想让 agent 去探探路。</p>
+
+      <h2 id="delegation">我怎么分工</h2>
+      <p>给每个项目组建 agent 团队时，我借鉴了 Claude 团队介绍 Agent Teams 的一篇博客。印象里，当时 Anthropic 大约有 5,000 名员工，每天运行超过 40,000 个 agent，平均每人接近 10 个，有人甚至同时用上 50 到 100 个。</p>
+      <p>每个团队里，我安排了六种角色。</p>
+      <ul>
+        <li><strong>协调。</strong>用开启 Ultra 模式的 Claude Opus 5.5 或 GPT 6.3 Astra 拆解任务，指挥多个执行者。</li>
+        <li><strong>执行。</strong>用 Claude Opus 5.5 负责实现，推理强度设为 <code>xhigh</code>，关闭 Ultra 模式。</li>
+        <li><strong>审查。</strong>给每个执行者配一个 GPT 6.3 Astra，独立检查它的工作。</li>
+        <li><strong>文档。</strong>让 Claude Opus 5.5 开启 Ultra 模式，每隔一天更新一次文档，方便我跟进各个项目。</li>
+        <li><strong>清理。</strong>每天让 Claude Opus 5.5 清理一次多余的改动，保持工作区整洁。推理强度设为 <code>xhigh</code>，关闭 Ultra 模式。</li>
+        <li><strong>监控。</strong>让 Gemini 4 Neon 跟踪各台服务器的 CPU、内存、交换空间和磁盘使用情况。</li>
+      </ul>
+      <p>Ultra 模式已经支持 Agent Teams，为什么还要自己组队？按我的经验，Ultra 模式通常同时运行不到十个 agent。几个任务并行起来，就有点捉襟见肘。我还想让每个执行者一完成任务，立刻有另一个模型来检查。这一点是跟 Humanize 学的。用 GPT 6.3 Astra 做审查，效果不错。</p>
+
+      <h2 id="results">每天一两个小时，我能做多少事？</h2>
+      <p>五六个项目同时跑，就算每个工作日都坐在电脑前，我也未必跟得上。放假期间，我通常每天花一两个小时，看看哪些 agent 卡住了，先解决最紧急的问题。</p>
+      <p>麻烦大多出在基础设施上。连不同的服务器有各自的命令，搜网页有专门的工具，访问 GitHub 等网站还要走代理。agent 常常干到一半停下来，等我批准。让我困惑的是，一模一样的操作，在一个会话里能直接通过，换个会话却要我批准。到现在我也没弄明白为什么。</p>
+      <p>我还发现，在团队说明文档里写清每个 agent 的职责，并不意味着它们就会照着做。今后我打算把分工和其他需要遵守的规则都写进 <code>AGENTS.md</code>。</p>
+      <p>最让我不放心的，反而是那些一直在干活的 agent。卡住了很容易发现，有时候点一下就能让它继续。可一个走错了方向的 agent，能一连好几天兴致勃勃地写代码、审改动、更新文档。我隔几天才有时间追问几个最基本的问题，看看方向还对不对。真要走偏了，当天这一两个小时可能连纠正方向都不够。</p>
+      <p>一周用了 1,000 亿个 token，这件事我知道。究竟做成了多少事？得等假期结束，有时间把结果看完才知道。以前一个周末积攒的工作，我要花三四天才能看完。这回，五六个项目一起跑了整整一周。最大的瓶颈成了我自己。</p>
+      <p>等用量限制生效，我打算把大部分子任务交给公司的自研模型，协调和审查这两个角色，大概还是留给 Claude Opus 和 GPT Astra。</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">&copy; <span id="copyright-year">2026</span> Yufeng Gu</footer>
+  <script src="/copyright.js"></script>
+
+</body>
+
+</html>

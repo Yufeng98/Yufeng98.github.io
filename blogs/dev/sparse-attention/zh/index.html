@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+  <meta name="referrer" content="no-referrer">
+  <meta charset="utf-8">
+  <title>长上下文模型中的稀疏注意力与线性注意力 | Yufeng Gu</title>
+  <meta name="author" content="Yufeng Gu">
+  <meta name="description" content="DeepSeek 的稀疏注意力从历史 token 中挑选一部分位置，Kimi Delta Attention 则维护一个固定大小的状态。两种设计如何影响计算量和 KV 存储开销？">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/stylesheet.css">
+  <link rel="stylesheet" href="../../technical-diagrams.css">
+  <link rel="stylesheet" href="../en/attention.css">
+  <link rel="canonical" href="https://yufeng98.github.io/blogs/dev/sparse-attention/zh/">
+  <link rel="alternate" hreflang="en" href="https://yufeng98.github.io/blogs/dev/sparse-attention/en/">
+  <link rel="alternate" hreflang="zh-CN" href="https://yufeng98.github.io/blogs/dev/sparse-attention/zh/">
+  <link rel="alternate" hreflang="x-default" href="https://yufeng98.github.io/blogs/dev/sparse-attention/en/">
+  <script src="/blogs/dev/language.js" defer></script>
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32" href="/images/meta.ico">
+  <link rel="apple-touch-icon" sizes="160x160" href="/images/meta-touch.png">
+  <script defer src="../en/attention.js"></script>
+</head>
+
+<body>
+  <div class="hero">
+    <img class="hero-img" src="/images/banner-meta-data-center.jpg" width="1800" height="1080"
+         alt="" decoding="async" fetchpriority="high">
+  </div>
+
+  <header class="home-header" lang="en">
+    <div class="wrap">
+      <a class="site-name" href="/">Yufeng Gu</a>
+      <button class="nav-toggle" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="home-nav" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <nav id="home-nav" class="home-nav" aria-label="Page sections">
+        <a href="/#research">Research</a>
+        <a href="/#news">News</a>
+        <a href="/#publications">Publications</a>
+        <a target="_blank" href="/files/Yufeng-Gu-CV.pdf">CV</a>
+        <a href="/blogs/dev/" aria-current="location">Blog</a>
+      </nav>
+    </div>
+  </header>
+  <script src="/navigation.js"></script>
+
+  <main class="wrap">
+    <article class="post-prose attention">
+      <h1>长上下文模型中的稀疏注意力与线性注意力</h1>
+      <p class="post-meta">发表于 <time datetime="2026-12-14">2026 年 12 月 14 日</time> · 更新于 <time datetime="2026-12-16">12 月 16 日</time> · AI 系统 · <a href="../en/" lang="en" hreflang="en">English</a> / <span aria-current="page">中文</span></p>
+      <p>每生成一个 token，<strong>稠密注意力</strong>（dense attention）的每个头都会用当前 token 的查询向量（query）与所有可见位置的键（key）逐一比较。上下文中有 32,768 个 token，就要算出 32,768 个分数，再用它们对相应的值（value）做加权平均。键值缓存（KV Cache）让模型可以复用已有的键和值，但每个新查询仍要重新打分。</p>
+      <p><strong>稀疏注意力</strong>（sparse attention）只让一部分位置参与输出的计算。以 <a href="#learned">DeepSeek V3.2</a> 为例，一个轻量级索引器先给全部 32,768 个位置排序，主注意力的各个头再分别给排在前面的 2,048 个位置打分。每个头的打分次数降到了原来的 1/16，索引器却仍要扫描整个上下文。</p>
+      <p><strong>线性注意力</strong>（linear attention）改变了保存历史信息的方式。在 <a href="#kda">Kimi Delta Attention</a> 中，每个 token 都会更新一个大小固定的矩阵，每个查询都从这个矩阵中读取信息。随着上下文变长，处理一个新 token 的计算量保持不变，因此这一层的总计算量随序列长度线性增长。</p>
+
+      <nav class="post-contents" aria-label="本文目录">
+        <a href="#costs">一次查询的开销</a>
+        <a href="#selection">从 NSA 到 DSA</a>
+        <a href="#compression">DeepSeek V4</a>
+        <a href="#traffic">V4.1 与跨层 KV 共享</a>
+        <a href="#linear">线性注意力</a>
+        <a href="#kda">Kimi Delta Attention</a>
+        <a href="#systems">混合模型</a>
+        <a href="#references">参考文献</a>
+      </nav>
+
+      <h2 id="costs">上下文变长，哪些开销会增加？</h2>
+      <p>先看稠密注意力的一个头。用 <var>q</var> 表示查询向量，<var>k</var><sub>i</sub> 和 <var>v</var><sub>i</sub> 分别表示位置 <var>i</var> 的键和值。设键的维度为 <var>d</var>，将点积缩放后送入 softmax，得到一组和为 1 的权重 <var>p</var><sub>i</sub>。输出 <var>y</var> 就是各个值的加权平均。</p>
+      <div class="equations">
+        <span><var>p</var><sub>i</sub> = exp(<var>q</var>ᵀ<var>k</var><sub>i</sub> / √<var>d</var>) / ∑<sub>j</sub> exp(<var>q</var>ᵀ<var>k</var><sub>j</sub> / √<var>d</var>)</span>
+        <span><var>y</var> = ∑<sub>i</sub> <var>p</var><sub>i</sub> <var>v</var><sub>i</sub></span>
+      </div>
+      <p>在<strong>预填充</strong>（prefill）阶段，模型处理一段长度为 <var>T</var> 的提示词。第一个 token 可以看到一个位置，第二个可以看到两个，最后一个可以看到 <var>T</var> 个。每个头总共要比较 <var>T</var>(<var>T</var> + 1)/2 对查询和键。到了<strong>解码</strong>（decode）阶段，模型每次生成一个 token。每个新查询只增加一行分数，这一行的长度也会随上下文增长。</p>
+      <p>降低这一行的计算或访存开销，有几种常见的做法。<a href="#ref-flash">FlashAttention</a> 分块计算并在线更新 softmax，省去了把整个分数矩阵写入显存的开销。<a href="#ref-gqa">分组查询注意力（GQA）</a>让多个查询头共享一组 KV 头。<a href="#ref-mla">DeepSeek V2 和 V3</a> 的多头潜在注意力（MLA）把键和值联合压缩成低秩表示，另存一个携带旋转位置信息的键。这三种方法都可以保留对每个位置的访问。</p>
+      <p>假设我们只保留集合 <var>A</var> 中的位置。在分数和值都给定的情况下，记 <var>A</var> 上原有的注意力权重之和为 <var>m</var>。分别对保留和舍弃的两组权重做归一化，算出各自的加权平均值 <var>y</var><sub>keep</sub> 和 <var>y</var><sub>drop</sub>。当 0 &lt; <var>m</var> &lt; 1 时，原输出与稀疏化后输出的差为</p>
+      <div class="equations"><span><var>y</var> − <var>y</var><sub>keep</sub> = (1 − <var>m</var>)(<var>y</var><sub>drop</sub> − <var>y</var><sub>keep</sub>).</span></div>
+      <p>举个例子，假设选中的位置占了 95% 的注意力权重。如果两组值的加权平均相同，输出就没有变化。如果在某一维上两个平均值相差 10，输出在这一维上就会偏移 0.5。误差既取决于丢掉了多少权重，也取决于这些权重对应着哪些值。在稀疏掩码下训练时，模型还可以调整值向量所编码的信息。</p>
+
+      <h2 id="selection">哪些位置值得读？</h2>
+      <h3 id="local">按窗口、按页，还是逐个 token 选择？</h3>
+      <p>滑动窗口只让查询看到最近的 <var>w</var> 个位置。这一层可以从连续的缓冲区里读出这些键和值，并丢弃更早的条目。一个 token 滑出窗口之后，后续查询只能通过中间的 token 和网络层间接获取它的信息。</p>
+      <p><a href="#ref-quest">Quest</a> 让查询向量参与选页。对每一页的键，预先存下各维的最小值和最大值。如果查询向量的某一维为正，就取这一维的最大值，为负则取最小值。这样算出的点积是这一页所有得分的上界。按上界给各页排序，再读取入选页上的键和值。</p>
+      <p>假设一页只有两个键 (1, 0) 和 (0, 1)。查询向量为 (1, 1) 时，实际最高分只有 1，上界却是 2，因为两维的最大值来自不同的 token。页越大，分摊到每个 token 上的元数据越少，但这样的高估也越容易发生。在<a id="fig-page-bounds" href="page-bounds.svg">这个只有两页的例子</a>里，按上界排序甚至会把先后顺序颠倒过来。</p>
+
+      <h3 id="learned">Native Sparse Attention 和 DeepSeek V3.2</h3>
+      <p>DeepSeek 在 <a href="#ref-nsa">Native Sparse Attention（NSA）</a>论文中提出了三个联合训练的分支。第一个分支对压缩后的摘要做注意力计算，第二个分支根据粗略的打分选取原始 token 块，第三个分支只看局部窗口。模型通过学习门控权重来合并三者的输出。共享同一个 KV 头的查询头也共享选中的块，这样计算内核就有机会让多个查询头复用一次加载的数据。NSA 是一种研究方案，后来发布的 V3.2 模型采用了另一种机制。</p>
+      <p>在 <a href="#ref-dsa">V3.2-Exp 和 V3.2</a> 中，DeepSeek Sparse Attention（DSA）使用了一个轻量的<em>闪电索引器</em>（lightning indexer）。历史位置各自提供一个索引键，多个索引查询头分别给它打分。每个头的分数先经过 ReLU，再按当前 token 给出的权重求和。</p>
+      <div class="equations"><span><var>I</var>(<var>t</var>, <var>s</var>) = ∑<sub>j</sub> <var>w</var><sub>t,j</sub> max(0, (<var>q</var><sup>I</sup><sub>t,j</sub>)ᵀ <var>k</var><sup>I</sup><sub>s</sub>)</span></div>
+      <p>分数最高的 2,048 个位置组成一张列表，供主注意力 MLA 的各个头共享。每个头仍会在这些位置上计算自己的注意力权重。预热阶段，稠密模型提供目标注意力分布，索引器通过最小化 KL 散度来学习这个分布。随后进行稀疏训练，让模型的其他部分适应受限的可见范围。</p>
+      <p>因此，说 DSA 每次查询的开销是常数还不够准确。开销较大的主注意力最多访问 2,048 个位置，但开销较小的 FP8 索引器仍要扫描 <var>T</var> 个键。哪怕每次扫描的常数很小，累加整个提示词中所有查询的开销，仍然会出现二次项。</p>
+
+      <h2 id="compression">在 DeepSeek V4 中，一个索引条目指向什么？</h2>
+      <p>V3.2 的每个索引条目对应一个 token。到了 <a href="#ref-v4">DeepSeek V4</a> 的压缩注意力层，一个条目可以代表一段 token。因此，读取 512 个条目可以覆盖超过 512 个 token，代价是无法再从摘要中直接取出每个 token 原本的值。</p>
+      <figure id="fig-query-history">
+        <div class="strips" role="img" aria-label="在 16 个历史 token 中，DSA 逐个选取 token，NSA 可以取回整个原始块，V4 CSA 则选取代表原始键的压缩条目。">
+          <div><b>历史 token</b><span class="cells"></span></div>
+          <div><b>DSA</b><span class="cells"><i style="grid-column:3"></i><i style="grid-column:10"></i><i style="grid-column:15"></i></span></div>
+          <div><b>NSA 块</b><span class="cells"><i style="grid-column:9"></i><i style="grid-column:10"></i><i style="grid-column:11"></i><i style="grid-column:12"></i></span></div>
+          <div><b>V4 CSA</b><span class="cells pooled"><i style="grid-column:3"></i></span></div>
+        </div>
+        <figcaption><b>图 1.</b> 蓝色表示主注意力读取的原始条目，青绿色表示压缩摘要。这里只比较选择粒度，省略了局部路径、NSA 的其他分支和相邻 CSA 摘要之间的重叠。</figcaption>
+      </figure>
+      <p><strong>压缩稀疏注意力（CSA）</strong>每四个 token 生成一个条目。模型逐通道学习池化权重，池化时可以用到相邻的两组 token，每组四个，因此相邻摘要的覆盖范围有重叠。压缩索引器从这些摘要中筛选，主注意力直接读取入选的摘要。相比之下，NSA 的选择分支会回过头去读取原始 token。</p>
+      <p><strong>高度压缩注意力（HCA）</strong>每 128 个 token 才生成一个条目，并读取所有已经生成的条目，省去了 top-<var>k</var> 搜索。CSA 和 HCA 都会额外保留一个长度为 128 的滑动窗口，存放未压缩的 KV。这样一来，即使当前这一组 token 还没有凑齐，查询也能通过局部路径读到其中已有的 token，同时保持因果性。</p>
+      <p>以长度为 2<sup>20</sup> 的前缀为例，CSA 层已经生成了 262,144 个摘要。按照 <a href="#ref-configs">Flash 和 Pro 的配置</a>，两者分别最多选出 512 和 1,024 个。HCA 层的摘要粒度粗得多，但它会读完全部 8,192 个摘要。结果，压缩得更厉害的那一层反而要把<em>更多</em>条目送入主注意力内核。这里的数字都不包括两者共有的局部路径。</p>
+
+      <h2 id="traffic">DeepSeek V4.1 Flash 如何跨层共享检索结果？</h2>
+      <p><a href="#ref-v41">DeepSeek V4.1 Flash</a> 的 <strong>40 个主干层中只有 4 层</strong>生成全局 KV 条目。其余各层要么只用局部注意力，要么与前面的层共享全局条目。共享条目可以节省存储空间。进一步共享选中的位置列表，还能省掉重复搜索索引的开销。</p>
+      <p>模型前 20 层是因果编码器，后 20 层是因果解码器。最前面两层只用滑动窗口，其余各层使用带局部路径的 CSA2。看全局路径时，编码器把每两个 token 池化为一个条目，各组之间没有重叠。解码器保留每个 token 的分辨率，从编码器最后一层的输出中生成共享的全局 KV。</p>
+      <p>在 <strong>Full</strong> 模式下，这一层生成全局 KV，投影得到索引键，再选出位置。<strong>Reindex</strong> 层沿用已有的 KV 和索引键，用新的查询重新检索。<strong>Reuse</strong> 层连最近一次检索选中的位置也一并沿用。即使处于 Reuse 模式，各层仍会生成自己的主查询向量。因此，两层就算读取同样的 512 个条目，也可能得到不同的注意力分布。</p>
+      <figure id="decoder-search">
+        <div class="plot-title">一次查询经过解码器的 20 层</div>
+        <div class="layers" role="img" aria-label="第 20 层生成全局 KV 并选出位置。第 24、28、32、36 层重新检索。每次检索之后的三层都复用这一次的结果。">
+          <div><b>20</b><span>21–23</span></div>
+          <div><b>24</b><span>25–27</span></div>
+          <div><b>28</b><span>29–31</span></div>
+          <div><b>32</b><span>33–35</span></div>
+          <div><b>36</b><span>37–39</span></div>
+        </div>
+        <div class="key"><span>完整检索</span><span>重新检索</span><span>复用结果</span></div>
+        <div class="control" hidden>
+          <label for="context-size">可见位置数</label>
+          <output id="context-label" for="context-size">1,048,576</output>
+          <input type="range" min="12" max="20" value="20" step="1" id="context-size">
+        </div>
+        <div class="pair"><span>五次全量扫描</span> <b id="full-count">5,242,880</b></div>
+        <div class="track" aria-hidden="true"><i></i></div>
+        <div class="pair"><span>一次扫描加四次候选池检索</span> <b id="pool-count">1,114,112</b></div>
+        <div class="track" aria-hidden="true"><i class="teal" id="pool-bar" style="width:21.25%"></i></div>
+        <figcaption><b>图 2.</b> 解码器中每个查询需要打分的索引位置总数，按五个索引器求和。两种方案的检索次数相同。短条对应 <var>T</var> + 4 min(<var>T</var>, 16,384)，不含编码器、局部窗口和主注意力。层号从 0 开始。详见<a href="#ref-v41-config">模型配置</a>。</figcaption>
+      </figure>
+      <p>为什么可见位置数降到 16,384 时，第二种方案就省不下计算量了？第 20 层会给整个可见序列打分。它为自己保留前 512 个条目，同时每八个位置分成一组，取组内最高分。排名前 2,048 的组构成一个最多包含 16,384 个位置的候选池。后面四个索引器都可以从中重新选出 512 个位置。序列较短时，候选池就覆盖了全部位置。</p>
+      <p>这里有两份不同的列表。一个 token 在第 20 层排第 700 名，到了第 24 层仍可能排第一。可如果它所在的组也没入选，后面几次解码器检索就都找不到它。模型在后训练阶段就会遇到这种限制。</p>
+      <h3>每个 token 占 890 字节是怎么算出来的？</h3>
+      <p>每个全局条目有 512 个 4 位通道，每 16 个通道共用 1 字节的缩放因子，一共是 256 + 32 = 288 字节。它对应的 MXFP4 索引键有 128 个通道，占 64 字节，另有 4 字节的缩放因子。编码器在第 2、8、14 层分别生成一套半分辨率的全局条目，解码器则生成一套全分辨率的条目。</p>
+      <div class="equations"><span>(3 / 2 + 1) × (288 + 68) = 890 字节/token</span></div>
+      <p>上下文长度为 2<sup>20</sup> 时，整个模型的全局状态占 890 MiB，还没算局部窗口和运行时额外分配的空间。只改每次选出 512 个位置的上限，并不会改变这个数字。下一次查询仍有可能选中存下来的任何位置。</p>
+
+      <h2 id="linear">线性注意力把历史累加到状态中</h2>
+      <p>有没有办法完全省掉选位置这一步？假设注意力的核函数可以分解为 φ(<var>q</var>)ᵀφ(<var>k</var>)。调整矩阵相乘的顺序，就能把历史信息累积到矩阵 <var>S</var> 和归一化向量 <var>z</var> 中。采用列向量并假设核函数取正值，<a href="#ref-linear">因果线性注意力</a>就可以写成下面的形式。</p>
+      <div class="equations">
+        <span><var>S</var><sub>t</sub> = <var>S</var><sub>t−1</sub> + φ(<var>k</var><sub>t</sub>) <var>v</var><sub>t</sub>ᵀ</span>
+        <span><var>z</var><sub>t</sub> = <var>z</var><sub>t−1</sub> + φ(<var>k</var><sub>t</sub>)</span>
+        <span><var>y</var><sub>t</sub> = <var>S</var><sub>t</sub>ᵀ φ(<var>q</var><sub>t</sub>) / (<var>z</var><sub>t</sub>ᵀ φ(<var>q</var><sub>t</sub>)).</span>
+      </div>
+      <p>展开分子可以看到，每个值的权重就是查询与键在这个核函数下的相似度。选择有限维的特征映射时，得到的核函数通常与 softmax 的核函数不同。好处在于，固定特征向量和值向量的维度之后，状态大小和每个新 token 的计算量都与前缀长度无关。总计算量随序列长度线性增长。</p>
+      <p>单纯做加法有一个局限。假设只有两个 token，它们的键相同，对应的标量值分别为 2 和 6。由于两个键的权重相同，归一化后读到的值是 4。如果想用 6 覆盖旧值，这一层就需要一种修正先前预测的机制。</p>
+
+      <h2 id="kda">Kimi Delta Attention 如何学习覆盖旧值？</h2>
+      <p>Delta 规则先用当前的键查询已有的记忆，看看会预测出什么值，然后把预测误差写回去。<a href="#ref-gdn">Gated DeltaNet</a> 会额外为每个头引入一个标量，对先前的状态做衰减。<a href="#ref-kda">Kimi Delta Attention（KDA）</a>则给键的每个通道单独设置衰减系数。把 Kimi Linear 论文的公式 1 重新写一下，就能看清各步的先后顺序。</p>
+      <div class="equations">
+        <span><var>D</var> = diag(<var>α</var><sub>t</sub>) <var>S</var><sub>t−1</sub></span>
+        <span><var>r</var> = <var>v</var><sub>t</sub> − <var>D</var>ᵀ <var>k</var><sub>t</sub></span>
+        <span><var>S</var><sub>t</sub> = <var>D</var> + <var>β</var><sub>t</sub> <var>k</var><sub>t</sub> <var>r</var>ᵀ</span>
+        <span><var>o</var><sub>t</sub> = <var>S</var><sub>t</sub>ᵀ <var>q</var><sub>t</sub></span>
+      </div>
+      <p>矩阵 <var>S</var> 的每一行对应键的一个通道，每一列对应值的一个通道。第一步逐行缩放。第二步用即将写入的键读取衰减后的状态，算出预测误差。第三步做一次秩一修正，强度由 <var>β</var> 控制。最后一步用当前查询读出结果。这套递推公式不需要累积归一化分母。</p>
+      <p>对于长度为 1 的键，当 <var>β</var> = 1 时，用同一个键读回的恰好是新值。那另一个查询 <var>u</var> 会怎样？它的读出结果会改变 <var>β</var> (<var>u</var>ᵀ<var>k</var>) <var>r</var>。用这个式子就能看出，容量有限的记忆中，不同位置写入的信息会怎样相互干扰。</p>
+      <figure id="delta-demo">
+        <div class="plot-title">原本预测为 2，写入的新值为 6</div>
+        <div class="control" hidden>
+          <label for="similarity">另一个查询与写入键的相似度</label>
+          <output id="similarity-label" for="similarity">0.50</output>
+          <input id="similarity" type="range" min="-100" max="100" step="5" value="50">
+        </div>
+        <div class="control" hidden>
+          <label for="strength">更新强度 β</label>
+          <output id="strength-label" for="strength">1.00</output>
+          <input id="strength" type="range" min="0" max="100" step="5" value="100">
+        </div>
+        <div class="pair"><span>用写入键查询时的变化</span> <b id="same-change">+4.00</b></div>
+        <div class="track signed" aria-hidden="true"><i id="same-bar" style="left:50%;width:50%"></i></div>
+        <div class="pair"><span>另一个查询的变化</span> <b id="other-change">+2.00</b></div>
+        <div class="track signed" aria-hidden="true"><i id="other-bar" class="teal" style="left:50%;width:25%"></i></div>
+        <div class="axis" aria-hidden="true"><span>−4</span><span>0</span><span>+4</span></div>
+        <figcaption><b>图 3.</b> 这里的值是标量，键和查询都是单位向量，状态不衰减。两根条形分别表示读出结果相对写入前的变化。相似度为零时，另一个查询读到的值不变。点积为负时，它会朝相反的方向变化。</figcaption>
+      </figure>
+      <p>衰减和修正各有用处。假设键为 (1, 0)，Delta 更新只能改变第一行。但如果门控向量是 (1, 0.5)，写入前就可以把第二行减半。换成整个头共用一个衰减系数，第二行减半的同时，第一行也会减半。KDA 让模型可以分别学习这两行的信息应当保留多久。</p>
+      <p>状态大小固定，开销却不一定低。一个 128 × 128 的 FP32 矩阵，<em>每个头</em>就要占 64 KiB，还没有算卷积状态。处理提示词时，如果每个 token 都要从显存读出整个矩阵再写回去，就会抵消很大一部分收益。<a href="#ref-kernel">分块算法</a>把块内的多次更新合并为可并行的矩阵运算，只在块与块之间传递状态。到了逐个生成 token 的解码阶段，则可直接使用递推形式。</p>
+
+      <h3>序列多长，线性注意力才更省计算？</h3>
+      <p>采用 <a href="#ref-kda">Kimi Linear 论文第 6.3 节</a>给出的单头训练浮点运算量估算式，设块长 <var>C</var> 为 64，头维度 <var>d</var> 为 128。代入后可以看到，两种注意力内核的系数相差很大。</p>
+      <div class="equations">
+        <span>KDA ≈ <var>T</var>(6<var>d</var>² + 3<var>Cd</var> + <var>C</var>²) = 126,976<var>T</var></span>
+        <span>全注意力 ≈ 2<var>T</var>²<var>d</var> = 256<var>T</var>²</span>
+      </div>
+      <p>两条曲线在序列长度为 496 时相交。达到 8,192 个 token 时，全注意力的计算量已约为 KDA 的 16.5 倍。现在取四个其他配置相同的层，把其中三层换成 KDA。即使还没计入投影和前馈层，计算量之比也已降到 4 / (1 + 3 / 16.5) ≈ 3.4 倍。这个简单估算忽略了分块时的取整和不同内核的利用率差异，但足以说明混合模型即使仍保留二次项，在实际使用的序列长度下也能省掉不少计算。</p>
+
+      <h2 id="systems">混合模型需要记住什么？</h2>
+      <p><a href="#ref-kda">Kimi Linear</a> 每三层 KDA 搭配一层做全注意力的 MLA。Kimi K3 也把 KDA 和门控 MLA 结合起来。到了 <a href="#ref-k31">Kimi K3.1 Pro</a>，模型采用 69 层 KDA 和 24 层门控 DSA。KDA 层更新大小固定的状态，DSA 层则可以按位置检索历史 token。</p>
+      <p>这种组合给推理服务带来了一个容易忽略的问题。假设两个请求的前 2,800 个 token 完全相同，KV 页可以一直共享到有效的边界。但如果在第 3,000 个 token 之后才保存递推状态，状态里就已经写进了另一个分支的 200 个 token。只把指针往回挪，撤销不了这些写入。</p>
+      <p>在 <a href="#ref-k3">K3 技术报告的图 12</a> 中，每个物理页容纳 6,144 个 token，分成 12 个长度为 512 的哈希块。虽然共享前缀有 2,800 个 token，实际只命中 2,560 个，因为在这个位置上，MLA 的页能匹配，所有 KDA 组也都有检查点。新请求把检查点复制到自己的私有状态中，再重新计算剩余的 240 个共享 token。理论上能复用的前缀，实际可以复用多少，取决于保存检查点的策略。</p>
+      <p>估算长上下文的代价时，这个区别很重要。上下文长度翻倍，KDA 层的递推状态大小不变。V3.2 的 DSA 层仍然最多选 2,048 个位置给主注意力，但索引器要打分的键多了一倍。因此，比较不同方案时，值得分开看三个量。为了以后的查询要保留多少字节？每次检索要搜索多少个位置？计算一次输出又实际用到多少个条目？</p>
+      <p class="companion">另一篇文章<a href="../../kv-cache-storage-hierarchy/zh/">《KV Cache 存在哪里？》</a>沿着被选中的数据往下看，讨论这些数据是怎样从存储设备送到需要它们的那一层的。</p>
+
+      <h2 id="references">参考文献</h2>
+      <ol class="reading">
+        <li id="ref-flash">Dao et al. (2022). <a href="https://arxiv.org/abs/2205.14135">FlashAttention</a>。算法 1 介绍分块计算 softmax 的方法。</li>
+        <li id="ref-gqa">Ainslie et al. (2023). <a href="https://aclanthology.org/2023.emnlp-main.298/">GQA</a>。图 2 比较了不同的 KV 头共享方式。</li>
+        <li id="ref-mla">DeepSeek-AI (2024). <a href="https://arxiv.org/abs/2405.04434">DeepSeek-V2</a>，第 2.1 节，以及 <a href="https://arxiv.org/abs/2412.19437">DeepSeek-V3 Technical Report</a>，第 2.1.1 节。</li>
+        <li id="ref-quest">Tang et al. (2024). <a href="https://arxiv.org/abs/2406.10774">Quest</a>。根据查询选页的方法及其实验评估。</li>
+        <li id="ref-nsa">Yuan et al. (2025). <a href="https://arxiv.org/html/2502.11089v1#S3">Native Sparse Attention</a>，第 3 节。压缩、选择和滑动窗口三个分支。</li>
+        <li id="ref-dsa">DeepSeek-AI (2025). <a href="https://arxiv.org/html/2512.02556v1#S2.SS1">DeepSeek-V3.2</a>，第 2.1 节，以及模型的<a href="https://huggingface.co/deepseek-ai/DeepSeek-V3.2/blob/main/config.json">索引器配置</a>。</li>
+        <li id="ref-v4">DeepSeek-AI (2026). <a href="https://arxiv.org/html/2606.19348v1#S2.SS3">DeepSeek-V4</a>，第 2.3–2.4 节。压缩算子与局部路径。</li>
+        <li id="ref-configs">DeepSeek-AI (2026). <a href="https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash/blob/main/config.json">V4-Flash</a> 和 <a href="https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro/blob/main/config.json">V4-Pro</a> 的模型配置。对比 <code>compress_ratios</code> 和 <code>index_topk</code>。</li>
+        <li id="ref-v41">DeepSeek-AI (2026). <a href="https://arxiv.org/html/2609.19969v1#S2.SS3">DeepSeek-V4.1-Flash</a>，第 2.2–2.4 节及图 4、图 5。共享模式、分层检索和 FP4 格式。</li>
+        <li id="ref-v41-config">DeepSeek-AI (2026). <a href="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash/blob/main/config.json">V4.1-Flash 模型配置</a>。对比 <code>kv_source_layer_ids</code> 与 <code>index_source_layer_ids</code>。</li>
+        <li id="ref-linear">Katharopoulos et al. (2020). <a href="https://arxiv.org/abs/2006.16236">Transformers are RNNs</a>，第 3 节。因果核注意力。</li>
+        <li id="ref-gdn">Yang et al. (2024). <a href="https://arxiv.org/abs/2412.06464">Gated Delta Networks</a>。衰减和 Delta 更新。</li>
+        <li id="ref-kda">Kimi Team (2025). <a href="https://arxiv.org/html/2510.26692v1#S3">Kimi Linear</a>，公式 1 和第 3.1 节。逐通道衰减和分块计算。浮点运算量的估算见<a href="https://arxiv.org/html/2510.26692v1#S6.SS3">第 6.3 节的公式 13、14</a>。</li>
+        <li id="ref-kernel">Moonshot AI. <a href="https://github.com/MoonshotAI/FlashKDA">FlashKDA</a>。KDA 计算内核的实现。</li>
+        <li id="ref-k3">Kimi Team (2026). <a href="https://arxiv.org/html/2607.24653v1#S5.SS4.SSS1">Kimi K3</a>，第 5.4.1 节图 12。混合模型的前缀匹配。</li>
+        <li id="ref-k31">Moonshot AI (2026). <a href="https://huggingface.co/moonshotai/Kimi-K3.1-Pro">Kimi K3.1 Pro 模型卡</a>。各类层的数量及改用门控 DSA 的说明。</li>
+      </ol>
+    </article>
+  </main>
+
+  <footer class="site-footer">&copy; <span id="copyright-year">2026</span> Yufeng Gu</footer>
+  <script src="/copyright.js"></script>
+</body>
+</html>

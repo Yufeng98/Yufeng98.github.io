@@ -1,0 +1,137 @@
+<!DOCTYPE HTML>
+<html lang="en">
+
+<head>
+  <meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Blog preview | Yufeng Gu</title>
+
+  <meta charset="utf-8">
+  <meta name="author" content="Yufeng Gu" />
+  <meta name="description" content="Yufeng Gu’s writing on computer architecture, AI systems, and developer tools, followed by personal essays in Chinese.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" type="text/css" href="/stylesheet.css" />
+  <link rel="canonical" href="https://yufeng98.github.io/blogs/dev/">
+
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32" href="/images/meta.ico">
+  <link rel="apple-touch-icon" sizes="160x160" href="/images/meta-touch.png">
+</head>
+
+<body>
+
+  <div class="hero">
+    <img class="hero-img" src="/images/banner-meta-data-center.jpg" width="1800" height="1080"
+         alt="" decoding="async" fetchpriority="high">
+  </div>
+
+  <header class="home-header" lang="en">
+    <div class="wrap">
+      <a class="site-name" href="/">Yufeng Gu</a>
+      <button class="nav-toggle" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="home-nav" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <nav id="home-nav" class="home-nav" aria-label="Page sections">
+        <a href="/#research">Research</a>
+        <a href="/#news">News</a>
+        <a href="/#publications">Publications</a>
+        <a target="_blank" href="/files/Yufeng-Gu-CV.pdf">CV</a>
+        <a href="/blogs/dev/" aria-current="page">Blog</a>
+      </nav>
+    </div>
+  </header>
+  <script src="/navigation.js"></script>
+
+  <main class="wrap">
+
+    <section>
+      <h1>Blog <span class="post-tag">Preview</span></h1>
+      <ul class="post-list">
+        <li>
+          <time class="post-date" datetime="2026-12-29">2026/12</time>
+          <a class="post-title" href="ai-model-architecture/">AI Model Architecture</a><span class="post-tag">Survey</span> <a class="post-translation" lang="zh-CN" hreflang="zh-CN" href="ai-model-architecture/zh/" aria-label="中文 · AI 模型架构演变">中文</a>
+          <p class="post-summary">What does a model remember, which experts does it use, and how often does it run the same layers? Compare attention, routing and looped Transformers across 33 open-weight models.</p>
+        </li>
+        <li>
+          <time class="post-date" datetime="2026-12-28">2026/12</time>
+          <a class="post-title" href="/blogs/pim/">Is PIM Viable?</a><span class="post-tag">Computer architecture</span> <a class="post-translation" lang="zh-CN" hreflang="zh-CN" href="/blogs/pim/zh/" aria-label="中文 · PIM 靠谱吗">中文</a>
+          <p class="post-summary">Samsung and SK hynix have both built working PIM prototypes. With demand for memory so high, what would convince a DRAM manufacturer to devote production capacity to PIM?</p>
+        </li>
+        <li>
+          <time class="post-date" datetime="2026-12-28">2026/12</time>
+          <a class="post-title" href="100b-tokens/">What I Learned from Burning Through 100B Tokens in a Week</a><span class="post-tag">AI agents</span> <a class="post-translation" lang="zh-CN" hreflang="zh-CN" href="100b-tokens/zh/" aria-label="中文 · 一周用掉 1,000 亿个 token，我学到了什么">中文</a>
+          <p class="post-summary">My agents used nearly 20 billion tokens in a single day across five or six projects. With an hour or two a day to review their work, how could I tell if they were heading in the right direction?</p>
+        </li>
+        <li>
+          <time class="post-date" datetime="2026-12-14">2026/12</time>
+          <a class="post-title" href="sparse-attention/en/">Sparse and Linear Attention in Long-Context Models</a><span class="post-tag">AI systems</span> <a class="post-translation" lang="zh-CN" hreflang="zh-CN" href="sparse-attention/zh/" aria-label="中文 · 长上下文模型中的稀疏注意力与线性注意力">中文</a>
+          <p class="post-summary">DeepSeek’s sparse attention selects a subset of past tokens. Kimi Delta Attention updates a fixed-size state. How do these designs affect computation and KV storage?</p>
+        </li>
+        <li>
+          <time class="post-date" datetime="2026-12-14">2026/12</time>
+          <a class="post-title" href="kv-cache-storage-hierarchy/en/">Where Does the KV Cache Live?</a><span class="post-tag">AI systems</span> <a class="post-translation" lang="zh-CN" hreflang="zh-CN" href="kv-cache-storage-hierarchy/zh/" aria-label="中文 · KV Cache 存在哪里？">中文</a>
+          <p class="post-summary">How DeepSeek, Meta, AWS and MiniMax place KV data across SRAM, GPU memory, host memory and SSDs, and how read deadlines affect inference latency.</p>
+        </li>
+        <li>
+          <span class="post-date">2026/09</span>
+          <a class="post-title" href="/public/blogs/ai-datacenter-survey/">AI Model Size vs Hardware Scaling</a><span class="post-tag">Survey</span>
+          <p class="post-summary">An interactive chart of frontier-model parameter counts against per-accelerator dense FP16/BF16 compute, DRAM bandwidth and capacity, and scale-up interconnect bandwidth, drawn from a survey of industrial AI accelerators.</p>
+        </li>
+        <li>
+          <span class="post-date">2026/09</span>
+          <a class="post-title" href="/public/blogs/ai-architecture-system/">AI Architecture and Systems Tutorial</a><span class="post-tag">Tutorial</span>
+          <p class="post-summary">A tutorial spanning the AI system stack from the bottom up: microarchitecture, kernels, compilers, architecture, systems, and algorithms.</p>
+        </li>
+        <li>
+          <time class="post-date" datetime="2026-02">2026/02</time>
+          <a class="post-title" href="/projects/motivation-mining/">How Award-Winning Computer-Architecture Papers Motivate Their Work</a><span class="post-tag">computer Architecture</span>
+          <p class="post-summary">How do computer architects make the case for a research problem? Explore ten strategies across 207 award-winning papers from ASPLOS, HPCA, ISCA, and MICRO.</p>
+        </li>
+        <li>
+          <span class="post-date">2025/08</span>
+          <a class="post-title" href="/public/blogs/modern-quantization-methods-in-llm/">Modern Quantization Methods in LLM</a><span class="post-tag">AI systems</span>
+          <p class="post-summary">Quantization reduces the bits each value takes, easing both the memory capacity and the memory bandwidth cost of serving LLMs. This post covers what to quantize, when to quantize, and the methods used in practice.</p>
+        </li>
+        <li>
+          <span class="post-date">2020/06</span>
+          <a class="post-title" href="/public/blogs/tool-tutorial/">Git, Tmux, Vim Tutorial</a><span class="post-tag">Tools</span>
+          <p class="post-summary">An introduction to three commonly used developer tools, Git, Tmux and Vim, as well as Hugo, the engine used to deploy this blog.</p>
+        </li>
+      </ul>
+    </section>
+
+    <section id="miscellaneous" lang="zh-CN" aria-labelledby="杂记">
+      <h2 id="杂记" lang="en">Misc</h2>
+      <ul class="post-list">
+        <li>
+          <time class="post-date" datetime="2026-11-30">2026/11</time>
+          <a class="post-title" href="/miscellaneous/half-marathon-training/">开始长跑这几年</a>
+        </li>
+        <li>
+          <time class="post-date" datetime="2026-06-15">2026/06</time>
+          <a class="post-title" href="diaoyu-fortress/">改变世界格局的小城</a>
+        </li>
+        <li>
+          <time class="post-date" datetime="2026-05-30">2026/05</time>
+          <a class="post-title" href="emperors-and-marriage/">贵为天子，也难获自由</a>
+        </li>
+        <li><time class="post-date" datetime="2020-04">2020/04</time> <a class="post-title" href="https://mp.weixin.qq.com/s/IR-B_xCxCUFFm2fH2IMJtQ">研究生申请（下）—— 申请季</a></li>
+        <li><time class="post-date" datetime="2020-04">2020/04</time> <a class="post-title" href="https://mp.weixin.qq.com/s/A0IiM71i8UVxV0GF1Fg59g">研究生申请（中）—— 海外科研</a></li>
+        <li><time class="post-date" datetime="2020-04">2020/04</time> <a class="post-title" href="https://mp.weixin.qq.com/s/9RmdKVSNF7arB8lx8ujz3g">研究生申请（上）—— 艰难的英语准备</a></li>
+        <li><time class="post-date" datetime="2019-12">2019/12</time> <a class="post-title" href="connecticut/">康州雪景</a></li>
+        <li><time class="post-date" datetime="2019-12">2019/12</time> <a class="post-title" href="jiaohuaji/">叫花鸡糯米饭</a></li>
+        <li><time class="post-date" datetime="2018-02">2018/02</time> <a class="post-title" href="https://mp.weixin.qq.com/s/PQ8SGV_E5GU3ZbYnlkA4aA">哈佛红与求是蓝</a></li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">&copy; <span id="copyright-year">2026</span> Yufeng Gu</footer>
+  <script src="/copyright.js"></script>
+
+</body>
+
+</html>
