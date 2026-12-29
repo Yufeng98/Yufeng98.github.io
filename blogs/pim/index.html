@@ -1,0 +1,74 @@
+<!DOCTYPE HTML>
+<html lang="en">
+
+<head>
+  <title>Is PIM Viable? | Yufeng Gu</title>
+
+  <meta charset="utf-8">
+  <meta name="author" content="Yufeng Gu" />
+  <meta name="description" content="Samsung and SK hynix have both built working PIM prototypes. With demand for memory so high, what would convince a DRAM manufacturer to devote production capacity to PIM?">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" type="text/css" href="../../stylesheet.css" />
+  <link rel="canonical" href="https://yufeng98.github.io/blogs/pim/">
+  <link rel="alternate" hreflang="en" href="https://yufeng98.github.io/blogs/pim/">
+  <link rel="alternate" hreflang="zh-CN" href="https://yufeng98.github.io/blogs/pim/zh/">
+  <link rel="alternate" hreflang="x-default" href="https://yufeng98.github.io/blogs/pim/">
+
+  <link rel="icon" type="image/png" sizes="16x16" href="../../images/UM-16x16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="../../images/UM-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="../../images/UM-180x180.png">
+</head>
+
+<body>
+
+  <div class="hero">
+    <img class="hero-img" src="/images/banner-meta-data-center.jpg" width="1800" height="1080"
+         alt="" decoding="async" fetchpriority="high">
+  </div>
+
+  <header class="home-header" lang="en">
+    <div class="wrap">
+      <a class="site-name" href="/">Yufeng Gu</a>
+      <button class="nav-toggle" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="home-nav" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <nav id="home-nav" class="home-nav" aria-label="Page sections">
+        <a href="/#research">Research</a>
+        <a href="/#news">News</a>
+        <a href="/#publications">Publications</a>
+        <a target="_blank" href="/files/Yufeng-Gu-CV.pdf">CV</a>
+        <a href="/blogs/" aria-current="location">Blog</a>
+      </nav>
+    </div>
+  </header>
+  <script src="/navigation.js"></script>
+
+  <main class="wrap">
+    <article class="post-prose">
+      <h1>Is PIM Viable?</h1>
+      <p class="post-meta"><time datetime="2026-12-28">December 28, 2026</time> · <span aria-current="page">English</span> / <a href="zh/" lang="zh-CN" hreflang="zh-CN">中文</a></p>
+
+      <p>When I tell people I’ve done research on processing-in-memory (PIM) for DRAM, they often ask me, “Can you build a business around PIM?” I think the answer depends mainly on the technology, the business model, and the software ecosystem. Today, both the technical challenges and the software challenges look manageable to me. The biggest obstacles are commercial.</p>
+
+      <p>On the technology side, Samsung and SK hynix have both taped out PIM chips and built working prototypes. Two examples are Samsung’s <a href="https://news.samsung.com/global/samsung-develops-industrys-first-high-bandwidth-memory-with-ai-processing-power">HBM-PIM</a> and SK hynix’s <a href="https://news.skhynix.com/en/sk-hynix-develops-pim-next-generation-ai-accelerator/">GDDR6-AiM</a>. Friends who have worked on PIM have told me how difficult power delivery can be, among other challenges, and how many failed tape-outs they’ve been through. I agree that PIM poses some tough engineering problems, but I think we can solve them in the near term. I’d put them in a different category from the challenges facing superconducting or quantum computers. As for applications, algorithms with low arithmetic intensity are a natural fit for PIM. Examples include some attention mechanisms in LLMs (MLA is an exception) and inference with limited parallelism. Some might argue that the evolution of attention from MHA to GQA to MQA to MLA has tended to increase arithmetic intensity, moving us away from PIM. Running inference with a high degree of parallelism can also increase arithmetic intensity. But these algorithms evolved with GPU architectures in mind. That brings us to <a href="https://arxiv.org/abs/2009.06489">the Hardware Lottery</a> and the chicken-and-egg question of which comes first, algorithms or hardware. I’ll leave that discussion for another time. The main bottleneck in DRAM PIM architectures is their limited compute capability. I think that’s one reason mainstream designs are moving toward 3D DRAM.</p>
+
+      <p>As for the ecosystem, PIM requires a new programming model and a lot of new software. Before AI agents became widely available, that was a major hurdle. I’ve heard that when Google first started deploying TPUs, its software teams were reluctant to use them. They preferred CPUs and GPUs, which already had much more mature software ecosystems. The story goes that it took a decision from the CEO to get TPU software development moving. With AI agents, writing runtimes, kernels, and interfaces for higher-level applications on PIM has become much easier.</p>
+
+      <p>I think the business model is the main reason PIM hasn’t seen widespread adoption. Major logic foundries include TSMC and SMIC, while memory manufacturers include Samsung, SK hynix, Micron, CXMT, and YMTC. A DRAM PIM chip combines memory and compute, but it has to be made by a DRAM manufacturer. The fabrication processes for logic and DRAM are very different. DRAM stores bits by charging and discharging capacitors. Logic chips use logic gates built from CMOS transistors for computation and SRAM for on-chip storage. A logic chip typically has a dozen or more metal layers to support complex routing, while a DRAM chip may have only three or four. The two also have very different design goals for area and power. Five years ago, Samsung and SK hynix were both enthusiastic about PIM research, even before decoder-only Transformer LLMs became mainstream. Their enthusiasm seems to have cooled considerably in recent years. Surging demand from AI data centers has driven memory prices up severalfold. With so much money to be made selling memory alone, memory manufacturers have little incentive or spare capacity to produce PIM chips.</p>
+
+      <p>Academia and industry have very different perspectives on business models. Academic researchers tend to focus on the technology itself, and there’s nothing wrong with that. In industry, though, decisions often hinge on factors well beyond the technology. Take computer architecture. Ideally, you’d start with the target workloads, conduct a thorough design space exploration (DSE), and then choose an architecture. In practice, there are always trade-offs. Nobody makes that decision simply by comparing averages or weighted averages. More often than not, it comes down to human judgment. An experienced engineer may sense that a particular architecture will be difficult to implement. They may be right even if they struggle to explain exactly why. The person making the business decision may also know more about suppliers or the supply chain and end up choosing a design that, on technical grounds alone, wouldn’t have been the first choice.</p>
+
+      <p>Judging by the roadmaps of the industry leaders today, DRAM PIM may be low on their list of investment priorities. But I still see plenty of opportunities for startups that can come up with a clear business model.</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">&copy; <span id="copyright-year">2026</span> Yufeng Gu</footer>
+  <script src="/copyright.js"></script>
+
+</body>
+
+</html>

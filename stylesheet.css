@@ -464,6 +464,8 @@ main > section + section {
 #news,
 #research,
 #publications,
+#miscellaneous,
+#杂记,
 [id^="pub-"] {
   scroll-margin-top: calc(var(--bar-h) + 16px);
 }
@@ -913,6 +915,44 @@ main h1 {
   height: auto;
   border-radius: 4px;
   cursor: zoom-in;
+}
+
+.post-figure {
+  width: 72%;
+  max-width: 22rem;
+  margin: 1.6em auto;
+}
+
+.post-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+  cursor: zoom-in;
+}
+
+.post-figure figcaption {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.post-figure small {
+  display: block;
+  font-size: 13px;
+}
+
+.image-credits {
+  margin-top: 2em;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.image-credits summary {
+  cursor: pointer;
 }
 
 .post-contents {

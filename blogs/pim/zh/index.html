@@ -1,0 +1,74 @@
+<!DOCTYPE HTML>
+<html lang="zh-CN">
+
+<head>
+  <title>PIM 靠谱吗 | Yufeng Gu</title>
+
+  <meta charset="utf-8">
+  <meta name="author" content="Yufeng Gu" />
+  <meta name="description" content="三星和 SK 海力士都做出过 PIM 原型产品。既然技术上可行，为什么 PIM 还没有得到广泛应用？">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" type="text/css" href="../../../stylesheet.css" />
+  <link rel="canonical" href="https://yufeng98.github.io/blogs/pim/zh/">
+  <link rel="alternate" hreflang="en" href="https://yufeng98.github.io/blogs/pim/">
+  <link rel="alternate" hreflang="zh-CN" href="https://yufeng98.github.io/blogs/pim/zh/">
+  <link rel="alternate" hreflang="x-default" href="https://yufeng98.github.io/blogs/pim/">
+
+  <link rel="icon" type="image/png" sizes="16x16" href="../../../images/UM-16x16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="../../../images/UM-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="../../../images/UM-180x180.png">
+</head>
+
+<body>
+
+  <div class="hero">
+    <img class="hero-img" src="/images/banner-meta-data-center.jpg" width="1800" height="1080"
+         alt="" decoding="async" fetchpriority="high">
+  </div>
+
+  <header class="home-header" lang="en">
+    <div class="wrap">
+      <a class="site-name" href="/">Yufeng Gu</a>
+      <button class="nav-toggle" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="home-nav" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <nav id="home-nav" class="home-nav" aria-label="Page sections">
+        <a href="/#research">Research</a>
+        <a href="/#news">News</a>
+        <a href="/#publications">Publications</a>
+        <a target="_blank" href="/files/Yufeng-Gu-CV.pdf">CV</a>
+        <a href="/blogs/" aria-current="location">Blog</a>
+      </nav>
+    </div>
+  </header>
+  <script src="/navigation.js"></script>
+
+  <main class="wrap">
+    <article class="post-prose">
+      <h1>PIM 靠谱吗</h1>
+      <p class="post-meta"><time datetime="2026-12-28">2026 年 12 月 28 日</time> · <a href="../" lang="en" hreflang="en">English</a> / <span aria-current="page">中文</span></p>
+
+      <p>当和大家谈起我做过 DRAM 存内计算（processing-in-memory，PIM）的研究时，很多人会问，PIM 的生意能成吗？一个生意能不能成，我认为主要取决于技术、商业模式和生态这三个方面。目前在技术和生态上，PIM 是可行的，在商业上则存在较大的阻碍。</p>
+
+      <p>在技术上，三星和 SK 海力士都完成过 PIM 芯片的流片，做出了原型产品，比如三星的 <a href="https://news.samsung.com/global/samsung-develops-industrys-first-high-bandwidth-memory-with-ai-processing-power">HBM-PIM</a> 和 SK 海力士的 <a href="https://news.skhynix.com/en/sk-hynix-develops-pim-next-generation-ai-accelerator/">GDDR6-AiM</a>。有朋友提到，PIM 芯片在供电等方面存在很大的困难，他们也经历过不少次流片失败。我认为 PIM 在技术上的确存在很多难题，但和超导计算机、量子计算机等面临的难题相比，PIM 的这些问题在短期内是有可能解决的。从应用的角度看，一些计算强度（arithmetic intensity）较低的算法天然适合 PIM，比如 LLM 中的一些 attention 算法（MLA 除外）和低并行度的推理。有人会说，attention 算法从 MHA 到 GQA、MQA，再到 MLA，计算强度逐渐提高，和 PIM 背道而驰。高并行度的推理也可以提高计算强度。但这些算法的演进都是基于 GPU 架构的，这就引出了 <a href="https://arxiv.org/abs/2009.06489">Hardware Lottery</a>，以及算法和硬件之间先有鸡还是先有蛋的问题，这里暂且不讨论。DRAM PIM 架构的主要瓶颈是计算能力较弱，这在一定程度上也是主流架构转向 3D DRAM 的重要原因。</p>
+
+      <p>对于生态而言，PIM 需要全新的编程模型，也需要开发大量软件。在 AI Agent 广泛应用之前，这是一道很难跨越的鸿沟。比如，听说谷歌在部署 TPU 的早期，软件团队根本不愿意用 TPU，更希望用软件生态较为成熟的 CPU 和 GPU。最终由 CEO 拍板，TPU 的软件开发才得以推进。有了 AI Agent，为 PIM 开发 runtime、kernel 以及面向上层应用的接口，已经不再是一件非常困难的事了。</p>
+
+      <p>商业模式上，PIM 存在很大的困难。我认为这是 PIM 难以得到广泛应用的根本原因。逻辑芯片的代工厂主要有台积电和中芯国际，而内存和存储芯片的制造商主要有三星、SK 海力士、美光、长鑫、长存等。DRAM PIM 芯片集存储和计算于一身，但必须由 DRAM 厂商生产。逻辑芯片和 DRAM 芯片的生产工艺差别很大。DRAM 主要通过电容的充放电来存储比特信息，而逻辑芯片主要通过 CMOS 晶体管搭建的逻辑门来实现计算，用 SRAM 实现片上存储。逻辑芯片一般有十几层金属层，可以支持复杂的布线，而 DRAM 芯片通常只有三四层。两者在面积和功耗方面的优化目标也非常不同。五年前，三星和 SK 海力士对 PIM 的研究热情非常高涨，那时以 Transformer decoder 为主的 LLM 还没有成为主流。但最近几年，他们的热情明显下降了。AI 数据中心的巨大需求使内存价格涨了好几倍。卖内存本身就已经是一本万利的生意了，内存厂商自然缺乏生产 PIM 的动力，也没有多少富余的产能。</p>
+
+      <p>学术界和工业界对于商业模式的理解有很大不同。学术界更关注技术本身，这并没有错。但在工业界，很多影响决策的因素都与技术无关。比如，谈到计算机体系结构时，一个理想化的决策流程是根据目标应用场景，进行充分的设计空间探索（DSE），最终选定一个架构。但在实际决策过程中，总有很多取舍。没有人会仅凭平均值或加权平均值的比较来做决定，更多时候，最终还是要靠人的主观判断。比如，一位有经验的工程师认为某种架构存在一些问题，他可能很难用语言向其他人表述清楚，但他的判断很可能是对的。做商业决策的负责人可能还掌握着一些有关供应商、供应链的额外信息，这也可能导致最终选定的方案并非技术上最优的方案。</p>
+
+      <p>总的来看，按照今天行业龙头公司的路线图，DRAM PIM 可能并非投资重点，但初创公司如果能够提出清晰的商业模式，仍然有很多机会。</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">&copy; <span id="copyright-year">2026</span> Yufeng Gu</footer>
+  <script src="/copyright.js"></script>
+
+</body>
+
+</html>
