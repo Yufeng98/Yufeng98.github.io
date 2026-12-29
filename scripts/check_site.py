@@ -31,7 +31,7 @@ class Page(HTMLParser):
 
 def main():
     files = [ROOT / 'index.html']
-    for folder in ('blogs', 'miscellaneous', 'projects', 'posts', 'prospective-students'):
+    for folder in ('blogs', 'miscellaneous', 'projects', 'prospective-students'):
         files.extend(sorted((ROOT / folder).rglob('*.html')))
     pages = {file: Page(file) for file in files}
     errors = set()

@@ -24,12 +24,11 @@ python3 -m http.server 8765 --bind 127.0.0.1
 | CUHK 博士申请指南 | [prospective-students/](prospective-students/)，目前只在 dev |
 | 共享样式、导航和版权年份 | [stylesheet.css](stylesheet.css)、[navigation.js](navigation.js)、[copyright.js](copyright.js) |
 | 简历、论文、报告、引用文件和图片 | [files/](files/) 和 [images/](images/) |
-| 旧网址 | [posts/](posts/) 保留跳转页、旧照片地址和旧样式入口 |
 | Hugo 博客和架构教程源码 | [external/](external/) 下的两个 Git 子模块 |
 | 已生成的旧版网站 | [public/](public/)，由 Git 跟踪，仍有文章从这里提供 |
 | 维护脚本 | [scripts/](scripts/) 和 [build-site.sh](build-site.sh) |
 
-**新增文章**时，在对应栏目下创建 `<slug>/index.html`，再手动更新该栏目的 `index.html`。可参考 [技术文章](blogs/100b-tokens/index.html) 和 [生活随笔](miscellaneous/travel-with-muse/index.html)。改路径时保留旧地址的跳转。更多编辑约定见 [AGENTS.md](AGENTS.md)。
+**新增文章**时，在对应栏目下创建 `<slug>/index.html`，再手动更新该栏目的 `index.html`。可参考 [技术文章](blogs/100b-tokens/index.html) 和 [生活随笔](miscellaneous/half-marathon-training/index.html)。改路径时保留旧地址的跳转。更多编辑约定见 [AGENTS.md](AGENTS.md)。
 
 ## 仅在更新旧版网站时构建
 
