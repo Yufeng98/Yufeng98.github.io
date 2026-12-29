@@ -634,11 +634,41 @@ a:focus-visible { outline: 3px solid var(--umich-maize); outline-offset: 2px; bo
 }
 
 
+.languages { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 15px; }
+.languages a { color: #fff; }
+.languages [aria-current] { color: var(--umich-maize); font-weight: 600; }
+:lang(zh-CN) .chip { font-size: 13px; }
+:lang(zh-CN) .core-q, :lang(zh-CN) .thread-narrative { font-size: 15px; line-height: 1.7; }
+:lang(zh-CN) .paper-count, :lang(zh-CN) .stat-label { font-size: 13px; }
+.zh-summary { margin: 12px 0; line-height: 1.8; }
+.paper-card details summary { cursor: pointer; color: var(--umich-blue); font-size: 14px; }
+#content { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  body { height: 100dvh; flex-direction: column; }
+  #sidebar { flex: none; width: 100%; min-width: 0; height: auto; max-height: 34vh;
+    padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--umich-maize); }
+  #sidebar h1 { line-height: 24px; }
+  #sidebar .sidebar-sub, #sidebar .sidebar-footer { display: none; }
+  .languages { float: right; margin-bottom: 4px; }
+  #sidebar input[type="search"] { margin-bottom: 4px; font-size: 16px; }
+  #nav-groups { display: none; }
+  #sidebar:focus-within #nav-groups { display: block; }
+  #content { width: 100%; min-height: 0; height: auto; }
+  .banner, .strategy-overview, .strategy-section, .thread-section, .site-footer { padding: 16px; }
+  .strategy-overview-grid { grid-template-columns: minmax(0, 1fr); }
+  .banner-stats { gap: 10px 20px; }
+  .banner-stats > div { min-width: 0; }
+  .paper-card, .thread-card { margin: 0 12px 14px; padding: 14px; }
+}
 </style>
 </head>
 <body>
 
 <nav id="sidebar" aria-label="Paper navigation">
+<div class="languages" role="group" aria-label="Language">
+  <a href="?lang=en" hreflang="en" lang="en">English</a> /
+  <a href="?lang=zh" hreflang="zh-CN" lang="zh-CN">中文</a>
+</div>
 <h1>Motivation Mining</h1>
 <div class="sidebar-sub">Award papers · grouped by discovery strategy</div>
 <input type="search" id="filter" placeholder="Filter by title, venue, author, strategy…" autocomplete="off" aria-label="Filter papers">
@@ -4500,6 +4530,7 @@ Filter matches title · venue · year · first author · strategy · one-sentenc
 
 </main>
 
+<script src="zh.js"></script>
 <script>
 (function () {
   'use strict';
@@ -4512,17 +4543,36 @@ Filter matches title · venue · year · first author · strategy · one-sentenc
   var strategyGroups = Array.prototype.slice.call(document.querySelectorAll('.strategy-group'));
   var strategySections = Array.prototype.slice.call(document.querySelectorAll('.strategy-section'));
 
+  var language = new URLSearchParams(location.search).get('lang') === 'zh' ? 'zh-CN' : 'en';
+  if (language === 'zh-CN') window.motivationChinese();
+  document.querySelectorAll('.languages a').forEach(function (link) {
+    if (link.lang === language) {
+      link.setAttribute('aria-current', 'page');
+      link.removeAttribute('href');
+      return;
+    }
+    function updateLink() {
+      var url = new URL(location.href);
+      if (link.lang === 'en') url.searchParams.delete('lang');
+      else url.searchParams.set('lang', 'zh');
+      link.href = url.href;
+    }
+    updateLink();
+    window.addEventListener('hashchange', updateLink);
+  });
+
   // Sidebar group collapse / expand
   strategyGroups.forEach(function (group) {
     var header = group.querySelector('.strategy-group-header');
     if (!header) return;
-    header.addEventListener('click', function () {
-      group.classList.toggle('expanded');
-    });
+    function toggle() {
+      header.setAttribute('aria-expanded', String(group.classList.toggle('expanded')));
+    }
+    header.addEventListener('click', toggle);
     header.addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault();
-        group.classList.toggle('expanded');
+        toggle();
       }
     });
   });
@@ -4547,9 +4597,12 @@ Filter matches title · venue · year · first author · strategy · one-sentenc
       group.classList.toggle('empty', visible === 0);
       if (q !== '' && visible > 0) group.classList.add('expanded');
     });
+    strategyGroups.forEach(function (group) {
+      group.querySelector('.strategy-group-header').setAttribute('aria-expanded', String(group.classList.contains('expanded')));
+    });
     strategySections.forEach(function (section) {
-      var visible = section.querySelectorAll('.paper-card:not(.hidden)').length;
-      section.classList.toggle('empty', visible === 0);
+      var group = document.querySelector('[data-letter="' + section.id.slice(2) + '"]');
+      if (group) section.classList.toggle('hidden', group.classList.contains('empty'));
     });
   }
 
@@ -4578,7 +4631,10 @@ Filter matches title · venue · year · first author · strategy · one-sentenc
           navItems.forEach(function (other) { other.classList.remove('active'); });
           nav.classList.add('active');
           var group = nav.closest('.strategy-group');
-          if (group) group.classList.add('expanded');
+          if (group) {
+            group.classList.add('expanded');
+            group.querySelector('.strategy-group-header').setAttribute('aria-expanded', 'true');
+          }
         }
       });
     }, { root: contentPane, rootMargin: '-40% 0px -55% 0px', threshold: 0 });

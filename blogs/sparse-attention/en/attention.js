@@ -1,15 +1,16 @@
 (() => {
+  const zh = document.documentElement.lang === 'zh-CN';
   const byId = id => document.getElementById(id);
   const context = byId('context-size');
   const similarity = byId('similarity');
   const strength = byId('strength');
-  const format = n => n.toLocaleString('en-US');
+  const format = n => n.toLocaleString(document.documentElement.lang);
 
   function updateSearch() {
     const tokens = 2 ** context.valueAsNumber;
     const full = 5 * tokens;
     const pooled = tokens + 4 * Math.min(tokens, 2048 * 8);
-    context.setAttribute('aria-valuetext', format(tokens) + ' positions');
+    context.setAttribute('aria-valuetext', format(tokens) + (zh ? ' 个位置' : ' positions'));
     byId('context-label').value = format(tokens);
     byId('full-count').textContent = format(full);
     byId('pool-count').textContent = format(pooled);

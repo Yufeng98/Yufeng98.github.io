@@ -10,12 +10,17 @@
 <link rel="stylesheet" href="css/style.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.6.0/echarts.min.js"></script>
 <script src="data/scaling_data.js"></script>
+<link rel="stylesheet" href="/blogs/ai-datacenter-survey/locale.css">
 </head>
 <body>
 <div class="wrap">
 
 <header class="site-header">
   <h1>AI Model Size vs Hardware Scaling</h1>
+  <nav class="chart-language" aria-label="Language">
+    <a href="?lang=en" lang="en" hreflang="en">English</a> /
+    <a href="?lang=zh" lang="zh-CN" hreflang="zh-CN">中文</a>
+  </nav>
   <div class="links">
     <a class="btn" id="paper-link" href="#" hidden>Paper</a>
     <a class="btn" href="https://github.com/Yufeng98/AI-datacenter" target="_blank" rel="noopener">GitHub</a>
@@ -100,6 +105,7 @@
   // Public paper URL; the header button stays hidden while empty.
   window.PAPER_URL = "https://arxiv.org/abs/2609.26829";
 </script>
+<script src="/blogs/ai-datacenter-survey/locale.js"></script>
 <script src="js/chart.js"></script>
 </body>
 </html>

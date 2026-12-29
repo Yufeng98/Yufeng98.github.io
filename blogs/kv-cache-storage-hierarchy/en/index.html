@@ -15,6 +15,10 @@
   <link rel="stylesheet" href="kv.css">
   <script src="latency.js" defer></script>
   <link rel="canonical" href="https://yufeng98.github.io/blogs/kv-cache-storage-hierarchy/en/">
+  <link rel="alternate" hreflang="en" href="https://yufeng98.github.io/blogs/kv-cache-storage-hierarchy/en/">
+  <link rel="alternate" hreflang="zh-CN" href="https://yufeng98.github.io/blogs/kv-cache-storage-hierarchy/zh/">
+  <link rel="alternate" hreflang="x-default" href="https://yufeng98.github.io/blogs/kv-cache-storage-hierarchy/en/">
+  <script src="/blogs/language.js" defer></script>
   <link rel="icon" type="image/x-icon" sizes="16x16 32x32" href="/images/meta.ico">
   <link rel="apple-touch-icon" sizes="160x160" href="/images/meta-touch.png">
 </head>
@@ -45,7 +49,7 @@
   <main class="wrap">
     <article class="post-prose kv-post">
       <h1>Where Does the KV Cache Live?</h1>
-      <p class="post-meta">Published <time datetime="2026-12-14">December 14</time> · Updated <time datetime="2026-12-16">December 16, 2026</time> · AI Systems</p>
+      <p class="post-meta">Published <time datetime="2026-12-14">December 14</time> · Updated <time datetime="2026-12-16">December 16, 2026</time> · AI Systems · <span aria-current="page">English</span> / <a href="../zh/" lang="zh-CN" hreflang="zh-CN">中文</a></p>
       <p>During text generation, a Transformer caches the keys and values of earlier tokens so it can reuse them at each step. This <strong>key–value (KV) cache</strong> can occupy gigabytes for a single request. In <a href="#budget">Amazon Ergo</a>, the 16 global attention layers alone need 4 GiB at 131,072 tokens and 32 GiB at 1,048,576 tokens when the cache uses FP8.</p>
       <p>Moving KV data from GPU memory to SSDs frees space for more requests. The performance cost depends on <strong>when the server knows which blocks to read</strong> and <strong>when the model needs them</strong>.</p>
       <p>When a new request shares a prefix with an earlier one, <a href="#policy">DeepSeek’s DeepInfer</a> can identify the matching blocks as soon as the request arrives. A slow read can delay the first output token. <a href="#literature">MiniMax M4</a> also reads from SSDs during decoding, when the model selects blocks for each new token. Here a late read can stall an attention layer at every step.</p>

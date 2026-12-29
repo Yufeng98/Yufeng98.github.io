@@ -1,0 +1,96 @@
+<!DOCTYPE HTML>
+<html lang="zh-CN">
+
+<head>
+  <title>一周烧掉 100B Token 的经验与教训 | Yufeng Gu</title>
+
+  <meta charset="utf-8">
+  <meta name="author" content="Yufeng Gu" />
+  <meta name="description" content="26 年我日常工作平均每天用 500M Token。年底放假，五六个项目并行跑起来，一周烧掉了 100B Token。我每天只花一两个小时看 Agent 的进展。">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" type="text/css" href="../../../stylesheet.css" />
+  <link rel="canonical" href="https://yufeng98.github.io/blogs/100b-tokens/zh/">
+  <link rel="alternate" hreflang="en" href="https://yufeng98.github.io/blogs/100b-tokens/">
+  <link rel="alternate" hreflang="zh-CN" href="https://yufeng98.github.io/blogs/100b-tokens/zh/">
+  <link rel="alternate" hreflang="x-default" href="https://yufeng98.github.io/blogs/100b-tokens/">
+
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32" href="/images/meta.ico">
+  <link rel="apple-touch-icon" sizes="160x160" href="/images/meta-touch.png">
+  <script src="/blogs/language.js" defer></script>
+</head>
+
+<body>
+
+  <div class="hero">
+    <img class="hero-img" src="/images/banner-meta-data-center.jpg" width="1800" height="1080"
+         alt="" decoding="async" fetchpriority="high">
+  </div>
+
+  <header class="home-header" lang="en">
+    <div class="wrap">
+      <a class="site-name" href="/">Yufeng Gu</a>
+      <button class="nav-toggle" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="home-nav" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <nav id="home-nav" class="home-nav" aria-label="Page sections">
+        <a href="/#research">Research</a>
+        <a href="/#news">News</a>
+        <a href="/#publications">Publications</a>
+        <a target="_blank" href="/files/Yufeng-Gu-CV.pdf">CV</a>
+        <a href="/blogs/" aria-current="location">Blog</a>
+      </nav>
+    </div>
+  </header>
+  <script src="/navigation.js"></script>
+
+  <main class="wrap">
+    <article class="post-prose">
+      <h1>一周烧掉 100B Token 的经验与教训</h1>
+      <p class="post-meta"><time datetime="2026-12-28">2026 年 12 月 28 日</time> · <a href="../" lang="en" hreflang="en">English</a> / <span aria-current="page">中文</span></p>
+
+      <p>26 年公司没有任何 Token 限制。我日常工作，平均每天会用 500M Token，项目多的时候会用到 1B。AI 用得越多，就需要花越多的时间来审核结果，理解 AI 用的方法。这样我才能够把结果清楚地展示给同事，或者和别人讨论。比如用 AI 猛蹬一个周末，下一周我一般需要花三四天才能完全消化 AI 做的工作，再根据自己的理解做一些调整，让 AI 继续下一步工作。</p>
+
+      <p id="autonomy">26 年早些时候，我用过一些 Harness，比如 Humanize。对于定义比较清晰的长程任务，效果很好。3 月份我参加了 AMD 的 Kernel Competition，当时有三个 Kernel 需要优化，分别是 GEMM、MoE 和 Attention。我找了一些 AMD GPU 的 spec 和 profiling tool，给 Agent 做参考。又专门建了一个 file，让 Agent 记录每次尝试的经验与教训，避免重复之前的 failure。这样通过 hill climbing，Agent 就能很好地优化 Kernel performance。</p>
+
+      <p>后来工作中有很多项目是探索性质的。项目刚开始的时候，我自己都不知道下一步该往哪里走，也就很难在一开始写一个很详细的 spec，让 Agent 去实现。很多时候需要走一步，看一下结果，加上自己的一些思考，再告诉 AI 下一步做什么。后来 Harness 就用得比较少了，每天用的 Token 也有所下降。</p>
+
+      <p id="tokenmaxxing">到了年底，得知从 27 年 1 月中旬开始，公司会限制 Token 用量，鼓励大家使用 first-party model（1P），也就是公司内部开发、内部部署的模型。建议用能力最强的 third-party model 做 Coordinator，用 1P model 做 Executor。用公司内部部署的模型，价格上也会有一些优惠。</p>
+
+      <p>得知这个消息后，我就打算趁 12 月和 1 月上旬公司还没有限制 Token 用量，搞一搞 tokenmaxxing。</p>
+
+      <p>正好年底做了明年上半年的项目规划。规划的六七项工作里，有两三项定义得比较清楚，和之前做的工作联系也比较紧密，我就打算趁假期放手让 Agent 去做。另外还有两个 research 课题，我也想让 AI 去探索一下。这两个课题虽然和实际生产的联系不是特别紧密，但都是我在过去半年的工作中了解到的一些比较前沿的方向。</p>
+
+      <p id="delegation">确定好项目后，我组了几个 Agent Team。这里也参考了一下 Claude 团队最近介绍 Agent Teams 的一篇 blog。印象中当时 Anthropic 有 5,000 个员工，每天跑 4 万多个 Agent，平均下来每个人差不多有 10 个 Agent，个别员工有 50 到 100 个。</p>
+
+      <p>我用 Claude Opus 5.5 或者 GPT 6.3 Astra 做 Coordinator，开 Ultra mode。一个 Coordinator 指挥几个 Executor，Executor 用 Claude Opus 5.5，开 xhigh，关掉 Ultra mode。每个 Executor 再配一个 GPT 6.3 Astra 做 Reviewer。</p>
+
+      <p>另外还有一个 Documentation Agent，用 Claude Opus 5.5，开 Ultra mode，每隔一天更新一下 Doc，方便我看。De-slop Agent 用 Claude Opus 5.5，开 xhigh，关掉 Ultra mode，每天清理一下没必要的改动，保持 worktree clean。还有一个 Monitor Agent，用 Gemini 4 Neon，监控所有 Server 的 CPU、Memory、Swap 和 Disk 使用情况。</p>
+
+      <p>五六个项目并行跑起来后，一周烧掉了 100B Token，最多的一天烧了接近 20B。这种情况下，即便我不放假，每天都看所有 Agent 的进展，可能也跟不上 Agent 开发的速度。</p>
+
+      <p>所以假期里我一般每天花一两个小时，看看哪些 Agent 被 block 住了。我只负责 unblock 一些 critical issue。至于开发方向有没有偏，我也只能每隔几天问几个很基础的问题，大致确认一下方向还在正轨上。真要是偏了，这一两个小时可能也不够我去解决。等假期结束了，再慢慢消化 AI 做的这些事情。</p>
+
+      <p>讲到这里，可能有人会问，Ultra mode 已经支持 Agent Teams 了，为什么还要自己单独搭一个 Agent Swarm？</p>
+
+      <p>有两个原因。第一，按我的使用经验，Ultra mode 下能并行跑的 Agent 数量有限，一般只有个位数。几项任务需要同时推进的时候，可能就不够用了。第二，Ultra mode 里缺少我想要的 Review 机制，所以我给每个 Executor 单独配了一个 Reviewer。这一点借鉴了 Humanize 的思路，我用下来觉得 GPT 6.3 Astra 做 Reviewer 效果比较好。</p>
+
+      <p id="results">每天看 Agent 工作进展的时候，碰到最多的还是 Infrastructure 的问题。比如 Agent Team 跑着跑着就罢工了，或者过一段时间再去看，同时在跑的 Agent 数量大幅减少。</p>
+
+      <p>还有些时候 Agent Team 会跑偏。比如我有 10 项任务，做完两三项之后，Agent 就开始在这两三项上钻牛角尖，剩下七八项还没动。我觉得这和我这次没用 Humanize 的 spec 机制有一定关系。像这种定义得比较清楚的工作，其实一开始就可以把这 10 项任务都写到 spec 里。之后我会试试怎么用 Humanize 来管理 Agent Team。</p>
+
+      <p>我目前的想法是趁还能 tokenmaxxing，尽可能在短时间内把这几个项目往前推一推。但 Agent 做的事情我还没来得及消化，也没办法保证这几个项目推进的方向都对。所以目前这些项目最大的 bottleneck 是我自己。</p>
+
+      <p>等到 27 年 1 月中旬公司开始限制 Token 用量，我会把大部分 Subagent 换成公司内部部署的 1P 模型。Coordinator 和 Reviewer 可能还是会留着用 Claude Opus 和 GPT 6.3 Astra。</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">&copy; <span id="copyright-year">2026</span> Yufeng Gu</footer>
+  <script src="/copyright.js"></script>
+
+</body>
+
+</html>

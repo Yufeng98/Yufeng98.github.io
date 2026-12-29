@@ -13,6 +13,10 @@
   <link rel="stylesheet" href="../../technical-diagrams.css">
   <link rel="stylesheet" href="attention.css">
   <link rel="canonical" href="https://yufeng98.github.io/blogs/sparse-attention/en/">
+  <link rel="alternate" hreflang="en" href="https://yufeng98.github.io/blogs/sparse-attention/en/">
+  <link rel="alternate" hreflang="zh-CN" href="https://yufeng98.github.io/blogs/sparse-attention/zh/">
+  <link rel="alternate" hreflang="x-default" href="https://yufeng98.github.io/blogs/sparse-attention/en/">
+  <script src="/blogs/language.js" defer></script>
   <link rel="icon" type="image/x-icon" sizes="16x16 32x32" href="/images/meta.ico">
   <link rel="apple-touch-icon" sizes="160x160" href="/images/meta-touch.png">
   <script defer src="attention.js"></script>
@@ -44,7 +48,7 @@
   <main class="wrap">
     <article class="post-prose attention">
       <h1>Sparse and Linear Attention in Long-Context Models</h1>
-      <p class="post-meta">Published <time datetime="2026-12-14">December 14</time> · Updated <time datetime="2026-12-16">December 16, 2026</time> · AI Systems</p>
+      <p class="post-meta">Published <time datetime="2026-12-14">December 14</time> · Updated <time datetime="2026-12-16">December 16, 2026</time> · AI Systems · <span aria-current="page">English</span> / <a href="../zh/" lang="zh-CN" hreflang="zh-CN">中文</a></p>
       <p>At each decoding step, a <strong>dense attention</strong> head compares the current token’s query vector with the key of every visible token. With 32,768 tokens in context, that means computing 32,768 scores to form one weighted average of the corresponding values. A key–value (KV) cache lets the model reuse keys and values, but every new query still needs its own scores.</p>
       <p><strong>Sparse attention</strong> limits which positions contribute to the output. In <a href="#learned">DeepSeek V3.2</a>, a lightweight indexer ranks all 32,768 positions. The main attention heads then compute scores for just the top 2,048. That reduces the number of scores per head by a factor of 16, while the indexer still scans the full context.</p>
       <p><strong>Linear attention</strong> changes how the layer stores the past. In <a href="#kda">Kimi Delta Attention</a>, each token updates a fixed-size matrix. Each query reads from the matrix. The cost per token stays constant as the context grows, so the total work in this layer grows linearly with sequence length.</p>
