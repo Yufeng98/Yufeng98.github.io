@@ -57,6 +57,9 @@ fi
 
 # The generated blog, chart and tutorial each use their own page template.
 python3 "$repo_root/scripts/public_footers.py" "$stage_dir"
+python3 "$repo_root/scripts/translate_legacy_posts.py" "$stage_dir"
+python3 "$repo_root/scripts/localize_chart.py" "$stage_dir"
+python3 "$repo_root/scripts/localize_tutorial.py" "$stage_dir"
 python3 "$repo_root/scripts/site_icons.py" --stage "$stage_dir"
 
 if [[ "$publish_dir" != "$repo_root/public" ]]; then

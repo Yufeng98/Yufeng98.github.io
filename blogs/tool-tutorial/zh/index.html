@@ -1,0 +1,517 @@
+<!DOCTYPE HTML>
+<html lang="zh-CN">
+
+<head>
+  <title>Git、Tmux 和 Vim 使用教程 | Yufeng Gu</title>
+
+  <meta charset="utf-8">
+  <meta name="author" content="Yufeng Gu" />
+  <meta name="description" content="通过示例介绍 Git 分支与协作、Tmux 会话和窗格、Vim 文本编辑，以及用 Hugo 搭建博客并发布到 GitHub Pages 的方法。">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" type="text/css" href="../../../stylesheet.css" />
+  <link rel="canonical" href="https://yufeng98.github.io/blogs/tool-tutorial/zh/">
+  <link rel="alternate" hreflang="en" href="https://yufeng98.github.io/public/blogs/tool-tutorial/">
+  <link rel="alternate" hreflang="zh-CN" href="https://yufeng98.github.io/blogs/tool-tutorial/zh/">
+  <link rel="alternate" hreflang="x-default" href="https://yufeng98.github.io/public/blogs/tool-tutorial/">
+
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32" href="/images/meta.ico">
+  <link rel="apple-touch-icon" sizes="160x160" href="/images/meta-touch.png">
+  <script src="/blogs/language.js" defer></script>
+  <style>
+    .toc summary { color: var(--link); cursor: pointer; }
+    .toc ul { margin-block: .25em; padding-inline-start: 1.5em; }
+    .post-prose h4 { margin-bottom: .3em; }
+    .post-prose ul { padding-inline-start: 1.5em; }
+    .post-prose h4 + ul { margin-top: .4em; }
+    code { font: .9em/1.6 ui-monospace, Consolas, monospace; }
+    p code, li code { background: var(--chip-bg); border-radius: 3px; padding: .05em .2em; }
+    pre { font-size: 1rem; background: var(--chip-bg); overflow-x: auto; padding: .875em 1em; border: 1px solid var(--rule); border-radius: 5px; line-height: 1.5; }
+    pre:focus-visible { outline: 2px solid var(--link); }
+    pre code { display: block; width: max-content; }
+  </style>
+</head>
+
+<body>
+
+  <div class="hero">
+    <img class="hero-img" src="/images/banner-meta-data-center.jpg" width="1800" height="1080"
+         alt="" decoding="async" fetchpriority="high">
+  </div>
+
+  <header class="home-header" lang="en">
+    <div class="wrap">
+      <a class="site-name" href="/">Yufeng Gu</a>
+      <button class="nav-toggle" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="home-nav" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <nav id="home-nav" class="home-nav" aria-label="Page sections">
+        <a href="/#research">Research</a>
+        <a href="/#news">News</a>
+        <a href="/#publications">Publications</a>
+        <a target="_blank" href="/files/Yufeng-Gu-CV.pdf">CV</a>
+        <a href="/blogs/" aria-current="location">Blog</a>
+      </nav>
+    </div>
+  </header>
+  <script src="/navigation.js"></script>
+
+  <main class="wrap">
+    <article class="post-prose">
+      <h1>Git、Tmux 和 Vim 使用教程</h1>
+      <p class="post-meta"><time datetime="2020-06-03">2020 年 6 月 3 日</time> · <a href="/public/blogs/tool-tutorial/" lang="en" hreflang="en">English</a> / <span aria-current="page">中文</span></p>
+
+      <details class="toc">
+        <summary>目录</summary>
+        <ul>
+          <li><a href="#git">Git</a>
+            <ul>
+              <li><a href="#basic-instructions">常用命令</a></li>
+              <li><a href="#create-and-make-an-initial-push">创建仓库并首次推送</a></li>
+              <li><a href="#version-control-via-branch">用分支管理版本</a></li>
+              <li><a href="#merge-two-branches">合并分支</a></li>
+              <li><a href="#collaboration">多人协作</a></li>
+              <li><a href="#bothered-by-redundant-commits">零碎的提交太多怎么办？</a></li>
+            </ul>
+          </li>
+          <li><a href="#tmux">Tmux</a>
+            <ul>
+              <li><a href="#commands">常用命令</a>
+                <ul>
+                  <li><a href="#session-management">会话管理</a></li>
+                  <li><a href="#prefix-commands-ctrlb">前缀键 Ctrl+b</a></li>
+                  <li><a href="#session">会话</a></li>
+                  <li><a href="#window">窗口</a></li>
+                  <li><a href="#pane">窗格</a></li>
+                </ul>
+              </li>
+              <li><a href="#configuration">配置</a></li>
+            </ul>
+          </li>
+          <li><a href="#vim">Vim</a>
+            <ul>
+              <li><a href="#normal-mode---navigate-the-structure-of-the-file">普通模式下的移动与编辑</a>
+                <ul>
+                  <li><a href="#move-cursor">移动光标</a></li>
+                  <li><a href="#copypastedelete">复制、粘贴与删除</a></li>
+                  <li><a href="#actions">撤销与重复</a></li>
+                  <li><a href="#options">组合命令里的常用按键</a></li>
+                  <li><a href="#conbined-commands">组合命令</a></li>
+                </ul>
+              </li>
+              <li><a href="#insert-mode---edit-the-file">插入模式</a></li>
+              <li><a href="#visual-mode---highlight-portions-of-the-file-to-manipulate">可视模式</a></li>
+              <li><a href="#ex-mode---command-mode">Ex 命令</a></li>
+            </ul>
+          </li>
+          <li><a href="#hugo">Hugo</a>
+            <ul>
+              <li><a href="#download-hugo">下载 Hugo</a></li>
+              <li><a href="#verify-hugo">验证安装</a></li>
+              <li><a href="#create-a-new-site">创建网站</a></li>
+              <li><a href="#download-a-theme">下载主题</a></li>
+              <li><a href="#try-template">试用模板</a></li>
+              <li><a href="#deploy-page-on-local-server">本地预览</a></li>
+              <li><a href="#deploy-page-on-github">部署到 GitHub</a></li>
+            </ul>
+          </li>
+        </ul>
+      </details>
+
+      <p>平时写代码，我常用 Git 来管理版本，和别人一起开发，用 Tmux 保留远程终端里的任务，再用 Vim 浏览和修改文件。这篇教程按使用场景整理了一些常用命令。最后还会介绍部署这个博客用到的静态网站生成器 Hugo。</p>
+
+      <h2 id="git">Git</h2>
+      <p>Git 是一个分布式版本控制系统。每次提交记录一次修改，标签可以标记特定的版本。想试试新功能，可以从现有版本拉一条分支，等功能做好再合并回来。多人协作时，大家通过远程仓库交换各自的提交。</p>
+
+      <h3 id="basic-instructions">常用命令</h3>
+      <p>下面这些命令涵盖了查看工作区状态、浏览提交历史，以及操作远程仓库、标签和分支。方括号里的内容是可选项，尖括号里的名称要换成你自己的值。</p>
+      <pre tabindex="0"><code>git [command] [--flags] [arguments]
+git status [-s]
+git log [--oneline] [-n &lt;count&gt;]
+git clone &lt;remote_url&gt; [localprojectname]
+git remote add &lt;name&gt; &lt;remote_url&gt;
+git push [-u] [&lt;remote&gt;] [&lt;branch&gt;]
+git show HEAD~    # 父提交
+git show HEAD~2   # 沿第一父提交回溯两步
+git show HEAD^    # 第一个父提交
+git show HEAD^2   # 合并提交的第二个父提交
+git tag &lt;tagname&gt; [&lt;commit&gt;]
+git push &lt;remote&gt; &lt;tagname&gt;
+git checkout -b &lt;branch&gt;
+git branch --all
+git branch -d &lt;branch&gt;
+git merge --no-ff &lt;branch&gt;
+git commit --amend --no-edit</code></pre>
+
+      <h3 id="create-and-make-an-initial-push">创建仓库并首次推送</h3>
+      <p>在第一台机器上新建项目，初始化仓库，完成第一次提交。接着把远程仓库命名为 <code>origin</code>，把本地的主分支推送过去。这个例子使用 <code>master</code>，如果你的默认分支是 <code>main</code>，后面的命令也要相应替换。</p>
+      <pre tabindex="0"><code>mkdir machine_1
+cd machine_1
+git init            # 在当前目录初始化 Git 仓库
+git status          # 查看工作区的修改
+# 创建 hello.py
+git add .           # 把修改放入暂存区（索引）
+git commit -m "Hello World!"    # 提交暂存区里的修改
+git remote add origin https://github.com/Yufeng98/git_tutorial.git
+git push -u origin master</code></pre>
+      <p>示例代码见 <a href="https://github.com/Yufeng98/git_tutorial">git_tutorial 仓库</a>。</p>
+
+      <h3 id="version-control-via-branch">用分支管理版本</h3>
+      <p>从同一个起点分别创建 <code>cat</code> 和 <code>dog</code> 两条分支，各自开发一个功能。提交后可以用 <code>--amend</code> 修改最近一次提交的说明，再用精简的日志查看分支关系。</p>
+      <pre tabindex="0"><code>git checkout -b cat     # 新建并切换到 cat 分支
+# 给 hello.py 加上 cat 功能
+git add .
+git commit -m "Cat"
+git checkout master     # 切回 master 分支
+git checkout -b dog
+# 给 hello.py 加上 dog 功能
+git add .
+git commit -m "dog"
+git commit --amend -m "Dog"
+git checkout master
+git log --oneline --all --graph     # 以图形展示各分支的历史
+* 7d77519 (dog) Dog
+| * 4a3d17c (cat) Cat
+|/
+* 7ff98a6 (HEAD -&gt; master, origin/master) Hello World</code></pre>
+
+      <h3 id="merge-two-branches">合并分支</h3>
+      <p>从 <code>master</code> 新建 <code>animal</code>，先合并 <code>cat</code>，再合并 <code>dog</code>。两个功能改动了同一处代码，第二次合并就会出现冲突。打开 <code>hello.py</code>，在冲突标记之间找到双方的改动，保留需要的函数和调用，再删除标记并提交。</p>
+      <pre tabindex="0"><code>git checkout -b animal
+git merge cat
+# animal 仍在 master 的起点，可以直接快进到 cat。
+git merge dog       # 发生合并冲突
+vim hello.py        # 打开文件，手动解决冲突
+
+&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+def cat():
+    print("Cat!")
+
+if __name__ == '__main__':
+    cat()
+&#61;======
+def dog():
+    print("Dog!")
+
+if __name__ == '__main__':
+    dog()
+&gt;&gt;&gt;&gt;&gt;&gt;&gt; dog
+
+# 合并需要保留的内容，删去冲突标记后提交
+git add .
+git commit
+git log --oneline --all --graph
+*   e79f0bd (HEAD -&gt; animal) Merge branch 'dog' into animal
+|\
+| * 7d77519 (dog) Dog
+* | 4a3d17c (cat) Cat
+|/
+* 7ff98a6 (origin/master, master) Hello World
+
+git checkout master
+git merge animal
+git log --oneline --all --graph
+*   e79f0bd (HEAD -&gt; master, animal) Merge branch 'dog' into animal
+|\
+| * 7d77519 (dog) Dog
+* | 4a3d17c (cat) Cat
+|/
+* 7ff98a6 (origin/master) Hello World
+
+git push
+git log --oneline --all --graph
+*   e79f0bd (HEAD -&gt; master, origin/master, animal) Merge branch 'dog' into animal
+|\
+| * 7d77519 (dog) Dog
+* | 4a3d17c (cat) Cat
+|/
+* 7ff98a6 Hello World</code></pre>
+
+      <h3 id="collaboration">多人协作</h3>
+      <p>用两个目录模拟两台机器。在 <code>machine_2</code> 上克隆仓库，依次提交 Fish 和 Duck。为了模拟本地比远端多一个提交的情况，先检出 Fish，暂时只把这个版本推到远端。这里保留 <code>master</code> 上的 Duck，后面还会用到它。直接执行 <code>git reset --hard</code> 会移动当前分支并丢弃工作区里未提交的修改。</p>
+      <p>在 <code>machine_1</code> 上取回 Fish，加入 Tiger 并推送。回到第二台机器，取回远端改动，再合并本地的 Duck 和远端的 Tiger。留意每次执行 <code>git log</code> 时 <code>HEAD</code>、<code>master</code> 和 <code>origin/master</code> 的位置。</p>
+      <pre tabindex="0"><code>git clone https://github.com/Yufeng98/git_tutorial machine_2
+cd machine_2
+# 给 hello.py 加上 fish 功能
+git add .
+git commit -m "Fish"
+# 给 hello.py 加上 duck 功能
+git add .
+git commit -m "Duck"
+git checkout HEAD~    # 暂时检出 Fish，保留 master 上的 Duck 提交
+git log --oneline --all --graph
+* b9d2299 (master) Duck
+* 62a9ec4 (HEAD) Fish
+*   e79f0bd (origin/master, origin/HEAD) Merge branch 'dog' into animal
+|\
+| * 7d77519 Dog
+* | 4a3d17c Cat
+|/
+* 7ff98a6 Hello World
+
+git push origin HEAD:master
+cd ../machine_1
+git fetch
+git log --oneline --all --graph
+* 62a9ec4 (origin/master) Fish
+*   e79f0bd (HEAD -&gt; master, animal) Merge branch 'dog' into animal
+|\
+| * 7d77519 (dog) Dog
+* | 4a3d17c (cat) Cat
+|/
+* 7ff98a6 Hello World
+git merge origin/master     # 采用合并策略时，git pull 相当于先 fetch 再 merge
+
+# 在 machine_1 上给 hello.py 加入 tiger，提交并推送到远端
+cd ../machine_2
+git fetch
+git log --oneline --all --graph
+* f96f96d (origin/master, origin/HEAD) Tiger
+| * b9d2299 (master) Duck
+|/
+* 62a9ec4 (HEAD) Fish
+*   e79f0bd Merge branch 'dog' into animal
+|\
+| * 7d77519 Dog
+* | 4a3d17c Cat
+|/
+* 7ff98a6 Hello World
+
+git checkout master
+git merge origin/master     # 合并远端的 Tiger 和本地的 Duck
+vim hello.py
+&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+def duck():
+    print("Duck!")
+&#61;======
+def tiger():
+    print("Tiger!")
+&gt;&gt;&gt;&gt;&gt;&gt;&gt; f96f96dba513b1c0b6e44a7191d0ff1f3fdf33e8
+
+if __name__ == '__main__':
+    hello()
+    cat()
+    dog()
+    fish()
+&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+    duck()
+&#61;======
+    tiger()
+&gt;&gt;&gt;&gt;&gt;&gt;&gt; f96f96dba513b1c0b6e44a7191d0ff1f3fdf33e8
+
+# 合并需要保留的内容，删去冲突标记后提交
+git add .
+git commit
+git log --oneline --all --graph
+*   de3b050 (HEAD -&gt; master) Merge branch 'master' of https://github.com/Yufeng98/git_tutorial into master
+|\
+| * f96f96d (origin/master, origin/HEAD) Tiger
+* | b9d2299 Duck
+|/
+* 62a9ec4 Fish
+*   e79f0bd Merge branch 'dog' into animal
+|\
+| * 7d77519 Dog
+* | 4a3d17c Cat
+|/
+* 7ff98a6 Hello World
+
+git push
+cd ../machine_1
+git fetch
+git merge origin/master
+git log --oneline --all --graph
+*   de3b050 (HEAD -&gt; master, origin/master) Merge branch 'master' of https://github.com/Yufeng98/git_tutorial into master
+|\
+| * f96f96d Tiger
+* | b9d2299 Duck
+|/
+* 62a9ec4 Fish
+*   e79f0bd (animal) Merge branch 'dog' into animal
+|\
+| * 7d77519 (dog) Dog
+* | 4a3d17c (cat) Cat
+|/
+* 7ff98a6 Hello World</code></pre>
+
+      <h3 id="bothered-by-redundant-commits">零碎的提交太多怎么办？</h3>
+      <p>可以用交互式变基把相关的提交合为一次。先查看提交历史，找到这组提交之前的那个提交，把它的编号填到下面的命令里。</p>
+      <pre tabindex="0"><code>git log
+git rebase -i &lt;commit-id&gt;</code></pre>
+      <p>保留第一条提交前面的 <code>pick</code>，把想并入前一条的提交改成 <code>squash</code>。保存退出后，再为合并后的提交写一条说明。</p>
+      <p>如果之前已经推送过这些提交，下面的命令会改写远端分支的历史。先确认没有其他人的提交会被覆盖。协作时可以使用带保护的 <code>git push --force-with-lease</code>。</p>
+      <pre tabindex="0"><code>git push -f</code></pre>
+
+      <h2 id="tmux">Tmux</h2>
+      <p>Tmux 可以让一个终端同时运行多个 shell。你可以把窗口拆成几个窗格，一边写代码，一边看程序输出。通过 SSH 在远程机器上跑耗时任务时，即使网络断开，只要远端的 Tmux 会话仍在运行，重新连接后就能回到原来的工作现场。</p>
+
+      <h3 id="commands">常用命令</h3>
+      <p>每个会话（session）可以包含多个窗口（window），每个窗口又可以拆成多个窗格（pane）。先看如何在 shell 中创建和管理会话。</p>
+
+      <h4 id="session-management">会话管理</h4>
+      <p>依次是新建会话、暂时离开、重新连接、切换、列出会话，以及关闭指定会话或全部会话。</p>
+      <pre tabindex="0"><code>tmux new -s &lt;session-name&gt; -n &lt;window-name&gt;
+tmux detach
+tmux attach -t &lt;session-name&gt;
+tmux switch -t &lt;session-name&gt;
+tmux ls
+tmux kill-session -t &lt;session-name&gt;
+tmux kill-server # 关闭这个服务端的全部会话</code></pre>
+
+      <h4 id="prefix-commands-ctrlb">前缀键 Ctrl+b</h4>
+      <p>以下快捷键都要先按一下默认的前缀键 <strong>Ctrl+b</strong>，松开后再按对应的键。</p>
+
+      <h4 id="session">会话</h4>
+      <ul>
+        <li><code>:new&lt;Enter&gt;</code> 新建会话。</li>
+        <li><code>s</code> 列出所有会话。</li>
+        <li><code>$</code> 重命名当前会话。</li>
+        <li><code>d</code> 离开当前会话，保留其中运行的程序。</li>
+      </ul>
+
+      <h4 id="window">窗口</h4>
+      <ul>
+        <li><code>c</code> 新建窗口。</li>
+        <li><code>w</code> 列出窗口。</li>
+        <li><code>,</code> 重命名当前窗口。</li>
+        <li><code>&amp;</code> 关闭当前窗口。</li>
+      </ul>
+
+      <h4 id="pane">窗格</h4>
+      <ul>
+        <li><code>%</code> 把当前窗格分成左右两块。</li>
+        <li><code>"</code> 把当前窗格分成上下两块。</li>
+        <li><code>x</code> 关闭当前窗格。</li>
+      </ul>
+
+      <h3 id="configuration">配置</h3>
+      <p>如果想直接使用现成的配置和快捷键，可以在主目录中克隆我的配置仓库。复制前记得备份自己已有的配置文件。</p>
+      <pre tabindex="0"><code>git clone https://github.com/Yufeng98/.tmux.git
+cp .tmux/.tmux.conf .
+cp .tmux/.tmux.conf.local .</code></pre>
+
+      <h2 id="vim">Vim</h2>
+      <p>Vim 是一个用键盘操作的编辑器。移动光标、选取文本和输入内容各有相应的模式。通过 SSH 写代码或临时修改一个配置文件时，用它很方便。</p>
+
+      <h3 id="normal-mode---navigate-the-structure-of-the-file">普通模式下的移动与编辑</h3>
+      <p>在普通模式下，可以直接用按键移动光标和编辑文字。如果当前在其他模式，按 <code>Esc</code> 回到普通模式。</p>
+
+      <h4 id="move-cursor">移动光标</h4>
+      <ul>
+        <li><code>h</code>、<code>j</code>、<code>k</code>、<code>l</code> 分别向左、下、上、右移动。</li>
+        <li><code>H</code>、<code>M</code>、<code>L</code> 分别移到当前窗口的顶部、中间和底部。</li>
+        <li><code>w</code> 移到下一个词的开头，<code>e</code> 移到词尾。</li>
+        <li><code>b</code> 回到前一个词首。</li>
+        <li><code>0</code> 和 <code>$</code> 分别移到行首和行尾。</li>
+        <li><code>(</code> 和 <code>)</code> 分别移到上一个和下一个句子的开头。</li>
+        <li><code>{</code> 和 <code>}</code> 分别移到上一个和下一个段落的边界。</li>
+        <li><code>Ctrl+E</code> 和 <code>Ctrl+Y</code> 分别向下和向上滚动一行。</li>
+        <li><code>Ctrl+F</code> 和 <code>Ctrl+B</code> 分别向下和向上翻一页。</li>
+        <li><code>gg</code> 和 <code>G</code> 分别跳到文件的开头和末尾。</li>
+      </ul>
+
+      <h4 id="copypastedelete">复制、粘贴与删除</h4>
+      <ul>
+        <li><code>y</code> 复制选区，或接一个移动命令指定复制范围。</li>
+        <li><code>p</code> 把复制或删除的内容粘贴到光标后面。复制整行时会粘贴到下一行。</li>
+        <li><code>yy</code> 复制整行，<code>yw</code> 复制到下一个词首之前，<code>y$</code> 从光标处复制到行尾。</li>
+        <li>在 <code>yy</code> 前加数字指定行数，例如 <code>3yy</code> 复制三行。</li>
+        <li><code>x</code> 删除光标所在的字符。</li>
+        <li><code>d</code> 删除选区，<code>dd</code> 删除整行，<code>dw</code> 删除到下一个词首之前。</li>
+        <li><code>D</code> 删除到行尾，<code>d0</code> 删除到行首。</li>
+        <li><code>dgg</code> 和 <code>dG</code> 分别从当前行删除到文件开头和末尾。</li>
+      </ul>
+
+      <h4 id="actions">撤销与重复</h4>
+      <ul>
+        <li><code>u</code> 撤销上一次修改，在前面加数字可以连续撤销多次，例如 <code>3u</code>。</li>
+        <li><code>.</code> 重复上一次修改。</li>
+      </ul>
+
+      <h4 id="options">组合命令里的常用按键</h4>
+      <ul>
+        <li><code>a</code> 选取一个完整的文本对象，通常包含周围的空白或分隔符。</li>
+        <li><code>i</code> 只选取文本对象内部的内容。</li>
+        <li><code>t</code> 向前找到指定字符，停在它前面。</li>
+        <li><code>f</code> 向前找到指定字符，停在该字符上。</li>
+        <li><code>F</code> 反向查找指定字符。</li>
+      </ul>
+
+      <h4 id="conbined-commands">组合命令</h4>
+      <p>把操作符和文本对象或移动命令组合起来，就可以精确地指定修改范围。</p>
+      <ul>
+        <li><code>diw</code> 删除光标所在单词的内容。</li>
+        <li><code>caw</code> 删除整个单词及相邻空白，然后进入插入模式。</li>
+        <li><code>di)</code> 删除圆括号里的内容，保留括号。</li>
+        <li><code>dt;</code> 删除到下一个分号之前，保留分号。</li>
+      </ul>
+
+      <h3 id="insert-mode---edit-the-file">插入模式</h3>
+      <p>按 <code>i</code> 进入插入模式，在光标前输入或修改文字。</p>
+
+      <h3 id="visual-mode---highlight-portions-of-the-file-to-manipulate">可视模式</h3>
+      <p>按 <code>v</code> 进入可视模式，移动光标选中一段文字，再对整个选区进行复制、删除等操作。</p>
+
+      <h3 id="ex-mode---command-mode">Ex 命令</h3>
+      <p>在普通模式下按冒号进入命令行，输入命令后按回车执行。</p>
+      <ul>
+        <li><code>:q</code> 退出。</li>
+        <li><code>:w</code> 保存。</li>
+        <li><code>:q!</code> 放弃未保存的修改，强制退出。</li>
+      </ul>
+
+      <h2 id="hugo">Hugo</h2>
+      <p>Hugo 能把 Markdown 文件生成一个完整的静态网站，很适合用来写博客和文档。它支持主题和短代码，本地预览时改动几乎能立即显示出来。</p>
+
+      <h3 id="download-hugo">下载 Hugo</h3>
+      <p>按操作系统选择对应的<a href="https://gohugo.io/getting-started/installing">安装方法</a>，装好 Hugo 后就可以构建网站、启动本地服务了。</p>
+
+      <h3 id="verify-hugo">验证安装</h3>
+      <p>在终端里查看 Hugo 的版本，确认安装成功。</p>
+      <pre tabindex="0"><code>hugo version</code></pre>
+
+      <h3 id="create-a-new-site">创建网站</h3>
+      <p>这条命令会生成名为 <code>mypage</code> 的项目，同时建好默认目录。</p>
+      <pre tabindex="0"><code>hugo new site mypage</code></pre>
+
+      <h3 id="download-a-theme">下载主题</h3>
+      <p>把主题作为 Git 子模块加入仓库，以后就能单独更新它。</p>
+      <pre tabindex="0"><code>cd mypage
+git init
+git submodule add https://github.com/budparr/gohugo-theme-ananke.git themes/ananke</code></pre>
+
+      <h3 id="try-template">试用模板</h3>
+      <p>主题的 <code>exampleSite</code> 目录里有一个可以运行的示例网站。图片等静态资源放在 <code>static</code> 中，文章的 Markdown 文件放在 <code>content</code> 中。下面把示例文件复制到新项目里。</p>
+      <pre tabindex="0"><code>cp -r ./themes/ananke/exampleSite/* ./</code></pre>
+
+      <h3 id="deploy-page-on-local-server">本地预览</h3>
+      <p>启动支持自动刷新的本地服务器。参数 <code>-D</code> 让草稿也能参与构建。</p>
+      <pre tabindex="0"><code>hugo server -D</code></pre>
+      <p>打开浏览器，访问 <code>localhost:1313</code> 就能看到页面。</p>
+
+      <h3 id="deploy-page-on-github">部署到 GitHub</h3>
+      <p>按 <a href="https://pages.github.com/">GitHub Pages 的说明</a>新建一个名为 <code>&#36;{username}.github.io</code> 的仓库，配置好 Pages。将 <code>&#36;{username}</code> 替换成自己的 GitHub 用户名。下面沿用示例中的 <code>master</code> 分支。</p>
+      <pre tabindex="0"><code>hugo -D</code></pre>
+      <p>上面的命令把生成的静态网站写入 <code>public</code> 目录。正式发布时，如果不想发布草稿，去掉 <code>-D</code>。接下来提交的是这个目录里的文件。</p>
+      <pre tabindex="0"><code>cd public
+git init
+git remote add origin https://github.com/${username}/${username}.github.io.git
+git add .
+git commit -m "Initial commit"</code></pre>
+      <p>如果远端仓库里已经有 <code>README</code> 等文件，推送前先取回远端改动。这里假设本地和远端有共同的提交历史。</p>
+      <pre tabindex="0"><code>git pull origin master</code></pre>
+      <p>第一次推送时加上 <code>-u</code>，把本地分支和对应的远程分支关联起来。</p>
+      <pre tabindex="0"><code>git push -u origin master</code></pre>
+      <p>如果还需要在博客里排版数学公式，可以参考 <a href="https://github.com/adityatelange/hugo-PaperMod/issues/236">Hugo PaperMod 的这条讨论</a>。</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">&copy; <span id="copyright-year">2026</span> Yufeng Gu</footer>
+  <script src="/copyright.js"></script>
+
+</body>
+
+</html>

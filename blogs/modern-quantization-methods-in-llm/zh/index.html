@@ -1,0 +1,209 @@
+<!DOCTYPE HTML>
+<html lang="zh-CN">
+
+<head>
+  <title>大语言模型的现代量化方法 | Yufeng Gu</title>
+
+  <meta charset="utf-8">
+  <meta name="author" content="Yufeng Gu" />
+  <meta name="description" content="从量化对象、量化时机和数值表示入手，讨论 LLM.int8、QLoRA、SmoothQuant 和 AWQ 如何降低大语言模型的显存和带宽开销。">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" type="text/css" href="../../../stylesheet.css" />
+  <link rel="canonical" href="https://yufeng98.github.io/blogs/modern-quantization-methods-in-llm/zh/">
+  <link rel="alternate" hreflang="en" href="https://yufeng98.github.io/public/blogs/modern-quantization-methods-in-llm/">
+  <link rel="alternate" hreflang="zh-CN" href="https://yufeng98.github.io/blogs/modern-quantization-methods-in-llm/zh/">
+  <link rel="alternate" hreflang="x-default" href="https://yufeng98.github.io/public/blogs/modern-quantization-methods-in-llm/">
+
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32" href="/images/meta.ico">
+  <link rel="apple-touch-icon" sizes="160x160" href="/images/meta-touch.png">
+  <script src="/blogs/language.js" defer></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"
+  onload="renderMathInElement(document.body, {
+    delimiters: [
+      {left: '$$',  right: '$$',  display: true},
+      {left: '\\[', right: '\\]', display: true},
+      {left: '$',   right: '$',   display: false},
+      {left: '\\(', right: '\\)', display: false}
+    ],
+    throwOnError: false
+  });"></script>
+  <style>
+    .toc summary { color: var(--link); cursor: pointer; }
+    figure { margin: 1.5em 0; }
+    figure img { display: block; margin-inline: auto; max-width: 100%; height: auto; }
+    figure .pair { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 10px; }
+    figure .adapters { grid-template-columns: 3fr 7fr; }
+    figcaption { margin-top: .6em; text-align: center; color: var(--muted); font-size: .9rem; }
+    .formula, .katex-display { overflow-x: auto; }
+    .formula { font-size: .94em; padding-block: .25em; }
+    @media (max-width: 520px) {
+      figure .pair { grid-template-columns: 1fr; }
+      .katex-display { font-size: .88em; }
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="hero">
+    <img class="hero-img" src="/images/banner-meta-data-center.jpg" width="1800" height="1080"
+         alt="" decoding="async" fetchpriority="high">
+  </div>
+
+  <header class="home-header" lang="en">
+    <div class="wrap">
+      <a class="site-name" href="/">Yufeng Gu</a>
+      <button class="nav-toggle" type="button" aria-label="Navigation menu" aria-expanded="false" aria-controls="home-nav" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <nav id="home-nav" class="home-nav" aria-label="Page sections">
+        <a href="/#research">Research</a>
+        <a href="/#news">News</a>
+        <a href="/#publications">Publications</a>
+        <a target="_blank" href="/files/Yufeng-Gu-CV.pdf">CV</a>
+        <a href="/blogs/" aria-current="location">Blog</a>
+      </nav>
+    </div>
+  </header>
+  <script src="/navigation.js"></script>
+
+  <main class="wrap">
+    <article class="post-prose">
+      <h1>大语言模型的现代量化方法</h1>
+      <p class="post-meta"><time datetime="2025-08-03">2025 年 8 月 3 日</time> · <a href="/public/blogs/modern-quantization-methods-in-llm/" lang="en" hreflang="en">English</a> / <span aria-current="page">中文</span></p>
+
+      <details class="toc">
+        <summary>目录</summary>
+        <ul>
+          <li><a href="#what-to-quantize">量化什么？</a></li>
+          <li><a href="#when-to-quantize">何时量化？</a></li>
+          <li><a href="#how-to-quantize">怎么量化？</a></li>
+        </ul>
+      </details>
+
+      <p>基于 Transformer 的大语言模型（LLM）给 AI 带来了很大的变化，部署起来却面临两道难题。首先是容量。模型有上百亿到上万亿个参数，上下文长度可以达到 128K 到 1M 个 token，光是存下权重和上下文就要占用大量显存。其次是带宽。自回归解码一次只生成一个 token，每一步都要重新读取模型权重。量化让每个数值占用更少的比特，同时缓解这两方面的压力。下面分三个问题来讨论，量化什么、何时量化、具体怎么量化。</p>
+
+      <p>量化降低了神经网络参数的数值精度，有时也会降低激活值的精度。比如，原来用 16 位或 32 位浮点数表示的权重，可以改用 8 位或 4 位整数来存储。这让显存有限的设备也能装下大模型。权重占用的空间变小后，有更多数据能留在速度较快的片上存储中。有些硬件处理整数运算也更快，因此量化还有机会加速计算。</p>
+
+      <h2 id="what-to-quantize">量化什么？</h2>
+      <p><strong>仅量化权重（weight-only quantization）</strong>时，模型学到的参数以低精度存储，计算时激活值仍保留较高精度。直接的好处是模型变小，读权重时搬运的数据也变少了。还可以进一步量化激活值，甚至量化大模型解码器的 <em>KV cache</em>，继续降低中间数据的存储和运算开销，代价是模型精度可能会下降。</p>
+
+      <figure>
+        <img src="../../../public/blogs/modern-quantization-methods-in-llm/images/What-to-quantize.png" width="800" alt="仅量化权重与同时量化权重和激活值的计算流程" loading="lazy">
+        <figcaption>图 1　仅量化权重，以及同时量化权重和激活值。<a href="https://arxiv.org/abs/2410.04466">图片来源</a></figcaption>
+      </figure>
+
+      <h2 id="when-to-quantize">何时量化？</h2>
+      <p><strong>量化感知训练（QAT）</strong>在训练或微调时就模拟量化的影响，让模型有机会适应低精度计算，通常能得到更好的精度。<strong>训练后量化（PTQ）</strong>则从已经训练好的模型出发，集中做一次量化，省去了重新训练的开销。</p>
+
+      <h2 id="how-to-quantize">怎么量化？</h2>
+      <p>先看怎么划分数值区间。<strong>均匀量化</strong>把整个取值范围等分，实现简单。如果大多数数值都挤在很小的范围里，许多不同的数就会落在同一个区间，造成信息损失。<strong>非均匀量化</strong>根据数据的分布调整各个区间的宽度。均匀量化还可以细分为对称量化和非对称量化。</p>
+
+      <figure>
+        <div class="pair">
+          <img src="../../../public/blogs/modern-quantization-methods-in-llm/images/Asymatric-quantization.png" alt="非对称量化的数轴映射" loading="lazy">
+          <img src="../../../public/blogs/modern-quantization-methods-in-llm/images/Symmetric-quantization.png" alt="对称量化的数轴映射" loading="lazy">
+        </div>
+        <figcaption>图 2　非对称量化和对称量化。<a href="https://huggingface.co/blog/Isayoften/optimization-rush">图片来源</a></figcaption>
+      </figure>
+
+      <p>用 $r_{\text{min}}$ 和 $r_{\text{max}}$ 表示原始数据的范围，用 $q_{\text{min}}$ 和 $q_{\text{max}}$ 表示目标整数的范围。量化时先根据这两个范围算出缩放因子 $S$，再用零点 $Z$ 做平移。反量化的顺序相反，先减去零点，再乘以缩放因子。下式中的方括号表示取整。</p>
+
+      <p><strong>非对称量化</strong></p>
+      <div class="formula">
+        $$\begin{aligned}
+        S &= \frac{r_{\text{max}} - r_{\text{min}}}{q_{\text{max}} - q_{\text{min}}} \\
+        Z &= \left[ q_{\text{min}} - \frac{r_{\text{min}}}{S} \right] \\
+        X_{\text{quantized}} &= \left[ \frac{X}{S} + Z \right] \\
+        X_{\text{dequantized}} &= S \left( X_{\text{quantized}} - Z \right)
+        \end{aligned}$$
+      </div>
+
+      <p><strong>对称量化</strong>用原始数据绝对值的最大值确定量化范围。零点固定为 0，省去了平移。这里的 $N$ 是量化位数。</p>
+      <div class="formula">
+        $$\begin{aligned}
+        S &= \frac{|r|_{\text{max}}}{2^{N-1} - 1} \\
+        Z &= 0 \\
+        X_{\text{quantized}} &= \left[ \frac{X}{S} \right] \\
+        X_{\text{dequantized}} &= S X_{\text{quantized}}
+        \end{aligned}$$
+      </div>
+
+      <p>非均匀量化可以借鉴浮点数的表示方法。以<strong>动态树量化（Dynamic Tree Quantization，DTQ）</strong>为例，它用 8 个比特表示一个数，目标是让绝对值很大或很小的数都能保持较小的量化误差。指数和尾数各占几位，取决于数值本身。第一位表示符号，后面连续的 0 的个数表示指数的大小，遇到第一个 1 就表示指数部分结束，剩下的比特用来做线性量化。</p>
+
+      <figure>
+        <img src="../../../public/blogs/modern-quantization-methods-in-llm/images/Dynamic-tree-quantization.png" width="400" alt="动态树量化中符号位、指数位和线性量化位的划分" loading="lazy">
+        <figcaption>图 3　动态树量化。<a href="https://ar5iv.labs.arxiv.org/html/2110.02861">图片来源</a></figcaption>
+      </figure>
+
+      <p>还有一个影响量化精度的因素是离群值。有的张量里，绝对值特别大的元素只占 0.01% 到 0.1%。如果用它们来确定整个张量的缩放因子，其余绝对值较小的数值就只能分到很少的量化级别。下面几种方法从不同角度处理低精度表示带来的误差。</p>
+
+      <p><strong>LLM.int8</strong> 把含有离群值的激活通道及其对应的权重单独拿出来，保留 16 位精度，其余部分用 8 位计算。这样既能做 8 位推理，又能将精度损失控制在很小的范围内。</p>
+      <figure>
+        <img src="../../../public/blogs/modern-quantization-methods-in-llm/images/LLM-int8.png" width="800" alt="LLM.int8 分离离群通道，分别进行 16 位和 8 位矩阵乘法" loading="lazy">
+        <figcaption>图 4　LLM.int8 量化。<a href="https://arxiv.org/abs/2208.07339">图片来源</a></figcaption>
+      </figure>
+
+      <p><strong>QLoRA</strong> 把 4 位量化和低秩适配（LoRA）结合起来做微调。以 LoRA 为例，前向传播同时经过预训练权重和低秩适配器，反向传播只更新适配器的参数。训练得到的低秩增量可以合并到原来的权重中。这种参数高效微调（PEFT）方式大幅减少了需要训练的参数量。QLoRA 进一步把基础模型量化到 4 位，再以 16 位精度微调 LoRA 适配器，从而弥补量化造成的部分精度损失。</p>
+
+      <figure>
+        <div class="pair adapters">
+          <img src="../../../public/blogs/modern-quantization-methods-in-llm/images/LoRA.png" alt="LoRA 中的预训练权重和低秩适配器" loading="lazy">
+          <img src="../../../public/blogs/modern-quantization-methods-in-llm/images/QLoRA.png" alt="QLoRA 对基础模型进行 4 位量化后再微调" loading="lazy">
+        </div>
+        <figcaption>图 5　<a href="https://arxiv.org/abs/2106.09685">LoRA</a> 和 <a href="https://arxiv.org/abs/2305.14314">QLoRA</a>。</figcaption>
+      </figure>
+
+      <p><strong>SmoothQuant</strong> 是一种面向大语言模型的训练后量化方法，权重和激活值都用 8 位表示（W8A8）。通常，权重比激活值更容易量化。能不能把激活值中那些难处理的离群值分摊给权重？</p>
+      <p>设输入为 $\mathbf X$，权重为 $\mathbf W$。将 $\mathbf X$ 的每个通道除以对应的缩放因子，同时把 $\mathbf W$ 中对应的行乘以同一个因子，矩阵乘法的结果不变。</p>
+      <div class="formula">
+        $$\begin{aligned}
+        \mathbf{Y} &=
+        \left( \mathbf{X} \, \mathrm{diag}(\mathbf{s})^{-1} \right)
+        \cdot \left( \mathrm{diag}(\mathbf{s}) \, \mathbf{W} \right) \\
+        &= \hat{\mathbf{X}} \, \hat{\mathbf{W}}
+        \end{aligned}$$
+      </div>
+      <p>SmoothQuant 在离线阶段做这个等价变换，缩小各通道之间激活值的幅度差异，让激活值更适合 8 位量化。</p>
+
+      <figure>
+        <img src="../../../public/blogs/modern-quantization-methods-in-llm/images/SmoothQuant.png" width="400" alt="SmoothQuant 将激活值的量化难度转移给权重" loading="lazy">
+        <figcaption>图 6　SmoothQuant。<a href="https://arxiv.org/abs/2211.10438">图片来源</a></figcaption>
+      </figure>
+
+      <p><strong>AWQ（Activation-Aware Weight Quantization，激活感知权重量化）</strong>关注的是一小部分对输出影响很大的权重。观察激活值就能找出这些关键权重，它们可能只占总量的 1% 左右。一个直观的做法是让这些权重保留较高精度（如 FP16），其余权重照常量化。但这种混合精度计算在硬件上不容易高效执行。</p>
+      <p>AWQ 在量化之前把关键权重乘以一个大于 1 的缩放因子 $s$，从而在统一的低精度格式下减小关键权重的量化误差。先看原来的量化公式。</p>
+      <div class="formula">
+        $$\begin{aligned}
+        Q(\mathbf{w}) &= \Delta \cdot \mathrm{Round}\left( \frac{\mathbf{w}}{\Delta} \right) \\
+        \Delta &= \frac{\max(|\mathbf{w}|)}{2^{N-1}}
+        \end{aligned}$$
+      </div>
+      <p>其中，$N$ 表示量化位数，$\Delta$ 是由权重绝对值的最大值决定的量化步长。取其中一个权重 $w \in \mathbf{w}$，将它乘以 $s$，同时把对应的输入 $x$ 除以 $s$，就得到</p>
+      <div class="formula">
+        $$\begin{aligned}
+        & Q(w \cdot s) \cdot \frac{x}{s} \\
+        &\quad = \Delta' \cdot \mathrm{Round}\left( \frac{w s}{\Delta'} \right) \cdot x \cdot \frac{1}{s}
+        \end{aligned}$$
+      </div>
+      <p>$\Delta'$ 是对权重进行缩放后重新计算的量化步长。</p>
+
+      <figure>
+        <img src="../../../public/blogs/modern-quantization-methods-in-llm/images/AWQ.png" width="800" alt="AWQ 根据激活值选择需要放大的权重通道" loading="lazy">
+        <figcaption>图 7　激活感知权重量化。<a href="https://arxiv.org/abs/2306.00978">图片来源</a></figcaption>
+      </figure>
+    </article>
+  </main>
+
+  <footer class="site-footer">&copy; <span id="copyright-year">2026</span> Yufeng Gu</footer>
+  <script src="/copyright.js"></script>
+
+</body>
+
+</html>

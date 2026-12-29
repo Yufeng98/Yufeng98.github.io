@@ -4,9 +4,10 @@
  * panel, a reference list, and a table view. Plain ES2017, no build step. */
 (function () {
   "use strict";
+  const zh = document.documentElement.lang === "zh-CN";
   const D = window.SCALING_DATA;
   if (!D || !window.echarts) {
-    document.getElementById("chart").textContent = "Chart data or ECharts failed to load.";
+    document.getElementById("chart").textContent = zh ? "图表数据或 ECharts 加载失败。" : "Chart data or ECharts failed to load.";
     return;
   }
 
@@ -17,12 +18,13 @@
   const METRIC = {};
   D.metrics.forEach((m) => { METRIC[m.key] = m; });
   const SYMBOLS = { plus: "path://M4,0 H6 V4 H10 V6 H6 V10 H4 V6 H0 V4 H4 Z" };
-  const DATASET_LABEL = { "survey-figure": "Survey Figure 2", "survey-table": "Survey tables (Sec. 5)", "chip-corpus": "Chip corpus (public/chips)" };
-  const STATUS_LABEL = { released: "Released", preliminary: "Preliminary", forthcoming: "Forthcoming" };
+  const DATASET_LABEL = zh ? { "survey-figure": "综述图 2", "survey-table": "综述第 5 节各表", "chip-corpus": "芯片资料库（public/chips）" } : { "survey-figure": "Survey Figure 2", "survey-table": "Survey tables (Sec. 5)", "chip-corpus": "Chip corpus (public/chips)" };
+  const STATUS_LABEL = zh ? { released: "已发布", preliminary: "初步规格", forthcoming: "即将发布" } : { released: "Released", preliminary: "Preliminary", forthcoming: "Forthcoming" };
 
   function fmtDate(iso, precision) {
     const [y, m] = iso.split("-");
     if (precision === "year") return y;
+    if (zh) return y + " 年 " + Number(m) + " 月";
     return MONTHS[parseInt(m, 10) - 1] + " " + y;
   }
   function fmtNum(v) {
@@ -90,7 +92,7 @@
       const menu = $(".menu", det);
       const opts = GROUPS[g].options;
       menu.innerHTML =
-        '<label class="all"><input type="checkbox" data-all="1"> Select all</label>' +
+        '<label class="all"><input type="checkbox" data-all="1"> ' + (zh ? '全选' : 'Select all') + '</label>' +
         opts.map((o) =>
           '<label><input type="checkbox" value="' + esc(o.id) + '">' +
           (o.color ? '<span class="swatch" style="background:' + o.color + '"></span>' : "") +
@@ -161,10 +163,10 @@
     return '<div class="tip"><b>' + esc(p.label) + "</b>" + (p.label !== p.name ? " · " + esc(p.name) : "") + "<br>" +
       '<span class="k">' + esc(p.vendor) + " · " + fmtDate(p.date, p.date_precision) + "</span><br>" +
       esc(m.label) + ": <b>" + fmtNum(p.value) + " " + esc(p.unit) + "</b> (" + fmtNorm(p.normalized) + ")<br>" +
-      '<span class="k">Status:</span> <span class="status">' + esc(p.status) + "</span> · " +
-      '<span class="k">Source:</span> <span class="ref">' + refTag(p.refs) + "</span>" +
+      '<span class="k">' + (zh ? '状态' : 'Status:') + '</span> <span class="status">' + esc(zh ? STATUS_LABEL[p.status] : p.status) + "</span> · " +
+      '<span class="k">' + (zh ? '来源' : 'Source:') + '</span> <span class="ref">' + refTag(p.refs) + "</span>" +
       (p.note ? '<br><span class="k">' + esc(p.note) + "</span>" : "") +
-      '<br><span class="k">Click for details</span></div>';
+      '<br><span class="k">' + (zh ? '点击查看详情' : 'Click for details') + '</span></div>';
   }
 
   function baseOption() {
@@ -178,18 +180,18 @@
         selected: Object.fromEntries(D.metrics.map((m) => [m.label, state.metrics.has(m.key)])),
         formatter: (name) => {
           const g = growth[name];
-          return g ? name + ": " + (g.pct >= 0 ? "+" : "") + g.pct.toFixed(0) + "%/yr" : name;
+          return g ? name + ": " + (g.pct >= 0 ? "+" : "") + g.pct.toFixed(0) + (zh ? "%/年" : "%/yr") : name;
         },
       },
       tooltip: { trigger: "item", confine: true, borderColor: "#cfcfca", backgroundColor: "#fff", textStyle: { color: "#1b1b1f" }, formatter: tooltipHtml },
-      toolbox: { right: 12, top: 6, feature: { restore: { title: "Reset zoom" }, saveAsImage: { title: "Save image", name: "scaling-chart", pixelRatio: 2 } } },
+      toolbox: { right: 12, top: 6, feature: { restore: { title: zh ? "重置缩放" : "Reset zoom" }, saveAsImage: { title: zh ? "保存图片" : "Save image", name: "scaling-chart", pixelRatio: 2 } } },
       xAxis: {
-        type: "time", min: "2016-01-01", max: "2027-01-01", name: "Release date", nameLocation: "middle", nameGap: 30,
+        type: "time", min: "2016-01-01", max: "2027-01-01", name: zh ? "发布日期" : "Release date", nameLocation: "middle", nameGap: 30,
         axisLabel: { formatter: "{yyyy}" }, splitLine: { show: true, lineStyle: { type: "dashed", color: "#e3e3e0" } },
         axisLine: { lineStyle: { color: "#cfcfca" } },
       },
       yAxis: {
-        type: "log", logBase: 10, name: "Normalized scaling (log scale)", nameLocation: "middle", nameGap: 44,
+        type: "log", logBase: 10, name: zh ? "相对基准的倍数（对数坐标）" : "Normalized scaling (log scale)", nameLocation: "middle", nameGap: 44,
         splitLine: { lineStyle: { type: "dashed", color: "#e3e3e0" } }, axisLine: { lineStyle: { color: "#cfcfca" } },
         axisLabel: { formatter: (v) => (v >= 1 ? "×" + fmtNum(v) : "×" + v) },
       },
@@ -215,7 +217,7 @@
     const opt = baseOption();
     opt.series = series;
     chart.setOption(opt, { notMerge: false, replaceMerge: ["series"] });
-    $("#visible-count").textContent = pts.length + " points shown";
+    $("#visible-count").textContent = pts.length + (zh ? " 个可见数据点" : " points shown");
     renderRefs(pts);
     renderTable(pts);
     syncMenus();
@@ -258,11 +260,11 @@
     box.innerHTML =
       "<h3>" + esc(prod.name) + ' <span class="badge ' + esc(prod.status) + '">' + esc(STATUS_LABEL[prod.status] || prod.status) + "</span></h3>" +
       '<div class="meta"><span>' + esc(prod.vendor) + "</span><span>" + fmtDate(prod.date, prod.date_precision) + "</span><span>" +
-      esc(DATASET_LABEL[prod.dataset] || prod.dataset) + "</span>" + (prod.kind === "model" ? "<span>Model</span>" : "") + "</div>" +
+      esc(DATASET_LABEL[prod.dataset] || prod.dataset) + "</span>" + (prod.kind === "model" ? (zh ? "<span>模型</span>" : "<span>Model</span>") : "") + "</div>" +
       (prod.note ? '<p class="note">' + esc(prod.note) + "</p>" : "") +
-      "<table><thead><tr><th>Metric</th><th>Value</th><th>Normalized</th><th>Sources</th><th>Note</th></tr></thead><tbody>" + rows + "</tbody></table>" +
+      (zh ? "<table><thead><tr><th>指标</th><th>数值</th><th>相对基准</th><th>来源</th><th>备注</th></tr></thead><tbody>" : "<table><thead><tr><th>Metric</th><th>Value</th><th>Normalized</th><th>Sources</th><th>Note</th></tr></thead><tbody>") + rows + "</tbody></table>" +
       '<div class="links">' +
-      (prod.corpus_url ? '<a class="btn small" href="' + esc(prod.corpus_url) + '" target="_blank" rel="noopener">Corpus notes: ' + esc(prod.corpus) + "</a>" : "") +
+      (prod.corpus_url ? '<a class="btn small" href="' + esc(prod.corpus_url) + '" target="_blank" rel="noopener">' + (zh ? '芯片资料库 · ' : 'Corpus notes: ') + esc(prod.corpus) + "</a>" : "") +
       "</div>";
     highlightRefs(allRefs);
     box.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -281,7 +283,7 @@
         (s.note ? ' <span class="src-note">' + esc(s.note) + "</span>" : "") + "</li>").join("");
     }
     D.sources.forEach((s) => { $("#ref-" + s.n).classList.toggle("dim", !used.has(s.n)); });
-    $("#refs-count").textContent = "(" + D.sources.length + " sources, " + used.size + " used by the visible points)";
+    $("#refs-count").textContent = zh ? "（共 " + D.sources.length + " 条，当前引用 " + used.size + " 条）" : "(" + D.sources.length + " sources, " + used.size + " used by the visible points)";
   }
   function highlightRefs(set) {
     D.sources.forEach((s) => { $("#ref-" + s.n).classList.toggle("hl", set.has(s.n)); });
@@ -294,7 +296,7 @@
       "<tr><td>" + esc(p.label) + (p.label !== p.name ? " (" + esc(p.name) + ")" : "") + "</td><td>" + esc(p.vendor) + "</td><td>" + fmtDate(p.date, p.date_precision) + "</td><td>" +
       esc(METRIC[p.metric].label) + '</td><td class="num">' + fmtNum(p.value) + " " + esc(p.unit) + '</td><td class="num">' + fmtNorm(p.normalized) +
       "</td><td>" + esc(STATUS_LABEL[p.status] || p.status) + "</td><td>" + esc(DATASET_LABEL[p.dataset] || p.dataset) + "</td><td>" + refTag(p.refs) + "</td></tr>").join("");
-    t.innerHTML = "<thead><tr><th>Point</th><th>Vendor / org</th><th>Date</th><th>Metric</th><th>Value</th><th>Normalized</th><th>Status</th><th>Data set</th><th>Refs</th></tr></thead><tbody>" + rows + "</tbody>";
+    t.innerHTML = (zh ? "<thead><tr><th>数据点</th><th>厂商或机构</th><th>日期</th><th>指标</th><th>数值</th><th>相对基准</th><th>状态</th><th>数据集</th><th>来源</th></tr></thead><tbody>" : "<thead><tr><th>Point</th><th>Vendor / org</th><th>Date</th><th>Metric</th><th>Value</th><th>Normalized</th><th>Status</th><th>Data set</th><th>Refs</th></tr></thead><tbody>") + rows + "</tbody>";
   }
 
   // ------------------------------------------------------------------ controls

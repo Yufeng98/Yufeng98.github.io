@@ -8,7 +8,7 @@
 
   <meta charset="utf-8">
   <meta name="author" content="Yufeng Gu" />
-  <meta name="description" content="My agents used nearly 20 billion tokens in a single day across five or six projects. With an hour or two a day to review their work, how could I tell if they were heading in the right direction?">
+  <meta name="description" content="I normally use 500M tokens a day at work. Over the holidays I had agents working on five or six projects in parallel and burned through 100B tokens in a week. I spent an hour or two a day checking on them.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -54,58 +54,39 @@
       <h1>What I Learned from Burning Through 100B Tokens in a Week</h1>
       <p class="post-meta"><time datetime="2026-12-28">December 28, 2026</time> · <span aria-current="page">English</span> / <a href="zh/" lang="zh-CN" hreflang="zh-CN">中文</a></p>
 
-      <p>When I let my AI agents work flat out over a weekend, I usually spend three or four days of the following week catching up on what they did. Over the holidays this year, I had them working on five or six projects at once. In one week, they burned through 100 billion tokens. On the busiest day alone, they used nearly 20 billion.</p>
+      <p>In 2026, we had no limits on token usage at work. I averaged 500M tokens a day and would get up to 1B when I had a lot of projects going on. The more I used AI, the more time I had to spend reviewing the results and understanding how it got them. I needed to be able to explain what I’d done to my colleagues and discuss it with them. If I went all out with AI over a weekend, for example, it would usually take me three or four days the following week to digest everything it had done, make some changes based on my own understanding, and get it started on the next step.</p>
 
-      <p>In 2026, my company put no limits on token usage. I averaged 500 million tokens a day at work and sometimes hit a billion when I had a lot of projects going. The more I used AI, the more time I spent reviewing its work. If I’m going to walk a colleague through a result or discuss it with the team, I need to be able to explain what the agent tried, why it chose that approach, and how well it worked. Only then can I tell it what to change and where to go next.</p>
+      <p id="autonomy">Earlier in the year, I tried a few agent harnesses, including Humanize. They worked quite well for long-running tasks that I could define clearly. In March, I participated in AMD’s Kernel Competition. There were three kernels to optimize, GEMM, MoE, and attention. I put together some AMD GPU specs and profiling tools for the agent to refer to. I also set up a file where it could keep track of what it had tried and what it had learned, so it wouldn’t repeat the same failed attempts. With that in place, the agent did a pretty good job of optimizing kernel performance through hill climbing.</p>
 
-      <h2 id="autonomy">When can I leave an agent to its own devices?</h2>
+      <p>Later on, a lot of my projects at work were exploratory. At the beginning of a project, I often had no idea myself where to go next. It was hard to write a detailed spec up front and ask an agent to implement it. I’d have to take one step, look at the results, give them some thought, and then tell the agent what to do next. I ended up using harnesses less often, and my daily token usage went down as well.</p>
 
-      <p>Earlier this year, I tried a few agent harnesses, including Humanize. They worked well for tasks that took a long time but had a clear goal.</p>
+      <p id="tokenmaxxing">Toward the end of the year, I learned that the company would start limiting token usage in mid-January 2027. We were encouraged to use first-party (1P) models, which we develop and deploy in-house. The recommendation was to use the most capable third-party model as the coordinator and our 1P models as executors. We also get a discount for using models hosted internally.</p>
 
-      <p>In March, I entered AMD’s Kernel Competition. My task was to optimize the GEMM, MoE, and attention kernels. I gathered some AMD GPU specs and profiling tools for the agent to use. I also gave it a file where it could record what it learned from each attempt so it wouldn’t keep making the same mistakes.</p>
+      <p>When I heard that, I figured I’d do some tokenmaxxing in December and early January while I still could.</p>
 
-      <p>The nice thing about kernel optimization is that you can make a change, run a benchmark, and see whether the kernel got faster or slower. If it got faster, the agent kept working from that version. If it got slower, the agent wrote down why the idea didn’t pan out and tried something else. With this simple hill-climbing loop, the agent could improve performance on its own, one step at a time.</p>
+      <p>We’d just finished planning for the first half of next year. Of the six or seven projects in the plan, two or three were fairly well defined and closely related to work I’d already done. I decided to let the agents run with those over the holidays. I also had two research topics I wanted the agents to explore. Neither was particularly close to what we were doing in production, but both were emerging areas I’d come across in the past six months of work.</p>
 
-      <p>Later in the year, more of my projects at work became exploratory. Sometimes I needed to see the first round of results just to figure out what question to ask next. It was hard to write a detailed spec up front and turn the whole project over to an agent. I went back to taking it one step at a time. I used harnesses less often, and my daily token usage dropped.</p>
+      <p id="delegation">Once I’d picked the projects, I put together a few agent teams. I borrowed some ideas from a recent Claude blog post on Agent Teams. As I recall, Anthropic had about 5,000 employees and was running over 40,000 agents a day. That worked out to roughly 10 agents per person, with some people running 50 to 100.</p>
 
-      <h2 id="tokenmaxxing">Trying tokenmaxxing over the holidays</h2>
+      <p>I used either Claude Opus 5.5 or GPT 6.3 Astra as the coordinator, with Ultra mode on. Each coordinator managed several executors running Claude Opus 5.5 at xhigh with Ultra mode off. I paired each executor with its own GPT 6.3 Astra reviewer.</p>
 
-      <p>Toward the end of the year, I learned that the company would start capping token usage in mid-January 2027. We were encouraged to use more of our first-party (1P) models, which we develop and host in-house and can use at a lower cost. The recommendation was to put the strongest available third-party model in charge of coordinating the work and have it delegate individual tasks to 1P models.</p>
+      <p>I also had a documentation agent running Claude Opus 5.5 in Ultra mode. It updated the docs every other day so I could follow what was going on. A de-slop agent ran Claude Opus 5.5 at xhigh with Ultra mode off and cleaned up unnecessary changes once a day to keep the worktree clean. I used Gemini 4 Neon as the monitor agent to keep an eye on CPU, memory, swap, and disk usage across all the servers.</p>
 
-      <p>That left me December and the first part of January to try a little tokenmaxxing. I wanted to see how far I could push my projects in a short time while I still had unlimited tokens.</p>
+      <p>With five or six projects running in parallel, I burned through 100B tokens in a week and nearly 20B on the busiest day. Even if I hadn’t been on vacation and had spent every workday going through all the agents’ progress, I’m not sure I could have kept up.</p>
 
-      <p>We’d just finished planning for the first half of 2027. Of the six or seven projects on the list, two or three built directly on earlier work and had clear enough goals that I felt comfortable letting agents run with them. I’d also come across two emerging research topics over the past six months. Both were a long way from production, but I wanted to give the agents a chance to explore them too.</p>
+      <p>Over the holidays, I generally spent an hour or two a day checking which agents were blocked. I only unblocked the critical issues. Every few days I’d ask a few fairly basic questions to get a sense of whether the projects were still heading in the right direction. If one had gone off track, an hour or two probably wouldn’t have been enough for me to straighten it out anyway. I’ll take my time going through what the agents did once I’m back from vacation.</p>
 
-      <h2 id="delegation">How I divided up the work</h2>
+      <p>At this point you might ask why I bothered setting up my own agent swarm when Ultra mode already supports Agent Teams.</p>
 
-      <p>When I put together a swarm of agents for each project, I borrowed a few ideas from the Claude team’s blog post on Agent Teams. As I recall, Anthropic had about 5,000 employees at the time and was running more than 40,000 agents a day. That worked out to close to 10 agents per person, with some people running 50 to 100 each.</p>
+      <p>There were two reasons. First, in my experience, the number of agents I could run in parallel in Ultra mode was usually in the single digits. That could be a bit tight when I had several tasks going at once. Second, Ultra mode didn’t give me the review process I wanted. I wanted a separate reviewer for each executor. I got that idea from Humanize and found GPT 6.3 Astra worked quite well as a reviewer.</p>
 
-      <p>I gave each team six roles.</p>
+      <p id="results">Most of the issues I ran into during my daily check-ins were infrastructure issues. An agent team would run for a while and then just stop. Other times I’d check back and find that far fewer agents were running in parallel.</p>
 
-      <ul>
-        <li><strong>Coordinator.</strong> I used Claude Opus 5.5 or GPT 6.3 Astra with Ultra mode on to break down the work and direct multiple executors.</li>
-        <li><strong>Executor.</strong> Claude Opus 5.5 handled implementation with reasoning effort set to <code>xhigh</code> and Ultra mode off.</li>
-        <li><strong>Reviewer.</strong> I paired each executor with its own GPT 6.3 Astra reviewer for an independent check of its work.</li>
-        <li><strong>Documentation agent.</strong> Claude Opus 5.5 ran in Ultra mode and updated the docs every other day so I could follow each project’s progress.</li>
-        <li><strong>De-slop agent.</strong> Once a day, Claude Opus 5.5 removed unnecessary changes to keep the worktree clean. I used <code>xhigh</code> with Ultra mode off.</li>
-        <li><strong>Monitor agent.</strong> Gemini 4 Neon tracked CPU, memory, swap, and disk usage across all the servers.</li>
-      </ul>
+      <p>Sometimes a team would lose track of what I’d asked it to do. Say I gave it 10 tasks. It would finish two or three and then get hung up on the details of those same tasks while the other seven or eight sat untouched. I think part of the reason was that I hadn’t used Humanize’s spec mechanism this time. For the projects that were already fairly well defined, I could have written down all 10 tasks up front. I’m going to try using Humanize to manage the agent teams.</p>
 
-      <p>Ultra mode already supports Agent Teams, so why set up my own? In my experience, Ultra mode typically ran fewer than ten agents at a time. That got tight when I had several tasks going in parallel. I also wanted a different model to review each executor’s work as soon as it finished. I borrowed that idea from Humanize, and GPT 6.3 Astra worked well as the reviewer.</p>
+      <p>For now, I’m trying to see how far I can push these projects in a short time while I can still do some tokenmaxxing. I haven’t had time to digest what the agents have done, so I can’t be sure all the projects are going in the right direction. At the moment, I’m the biggest bottleneck on these projects.</p>
 
-      <h2 id="results">What could I get done in an hour or two a day?</h2>
-
-      <p>With five or six projects running in parallel, I doubt I could have kept up with the agents even if I’d spent every working day at my desk. Over the holidays, I usually spent an hour or two a day checking which agents were stuck and clearing the most pressing blockers.</p>
-
-      <p>Most of the trouble came from infrastructure. We have specific commands for connecting to different servers, a dedicated tool for web searches, and proxies for GitHub and other sites. An agent would often stop halfway through a task and wait for my approval. What puzzled me was that the exact same operation would go through in one session and need my approval in another. I still don’t know why.</p>
-
-      <p>I also learned that spelling out each agent’s responsibilities in the swarm documentation didn’t mean the agents would stick to them. From now on, I’ll spell out who does what in <code>AGENTS.md</code>, along with any other rules the agents need to follow.</p>
-
-      <p>The agents I worried about most were the ones that kept going. A stuck agent is easy to spot, and sometimes one click gets it moving again. An agent heading in the wrong direction can happily spend days writing code, reviewing changes, and updating the docs. Every few days, I had time to ask a few basic questions to see whether we were still on track. If a project had drifted off course, an hour or two that day might not be enough to turn it around.</p>
-
-      <p>I know I burned through 100 billion tokens in a week. How much progress did I actually make? I’ll have to wait until after the holidays, when I’ve had time to go through the results. It used to take me three or four days to catch up on a weekend’s worth of AI work. This time, five or six projects ran for a full week. I’d become the biggest bottleneck.</p>
-
-      <p>Once the token limits kick in, I plan to switch most of my subagents to our in-house 1P models. I’ll probably keep Claude Opus and GPT Astra in the coordinator and reviewer roles.</p>
+      <p>When the company starts limiting tokens in mid-January 2027, I’ll switch most of the subagents to our internally deployed 1P models. I’ll probably keep using Claude Opus and GPT 6.3 Astra for the coordinator and reviewer roles.</p>
     </article>
   </main>
 
