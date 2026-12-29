@@ -470,6 +470,8 @@ main > section + section {
 #news,
 #research,
 #publications,
+#miscellaneous,
+#杂记,
 [id^="pub-"] {
   scroll-margin-top: calc(var(--bar-h) + 16px);
 }

@@ -12,7 +12,7 @@
 
 1. Use a short lowercase, hyphenated slug and an `index.html` in its folder. Follow `blogs/100b-tokens/` or `miscellaneous/half-marathon-training/` for the shared layout.
 2. Write Blog posts in English and Misc posts in Chinese. Keep the author's voice, names, numbers and dates. Update the HTML language, title, description, canonical URL, heading, date and current navigation item. Keep the canonical host `https://yufeng98.github.io`.
-3. Update the matching section's `index.html` in reverse chronological order. Blog entries include a tag and summary. Misc entries only need a date and title.
+3. Update the relevant list in `blogs/index.html` in reverse chronological order. Misc is the final section there. Keep `miscellaneous/index.html` as a redirect. Blog entries include a tag and summary. Misc entries only need a date and title.
 4. On a move, update internal links and keep the old address working. Preserve query strings, fragment IDs, media URLs and a no-JavaScript fallback.
 
 ## Verify

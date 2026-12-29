@@ -4,7 +4,7 @@
 
 ## 本地预览
 
-在仓库根目录运行以下命令，然后访问 [主页](http://127.0.0.1:8765/)、[Blog](http://127.0.0.1:8765/blogs/) 或 [Misc](http://127.0.0.1:8765/miscellaneous/)。
+在仓库根目录运行以下命令，然后访问 [主页](http://127.0.0.1:8765/)、[Blog](http://127.0.0.1:8765/blogs/) 或 [Misc](http://127.0.0.1:8765/blogs/#miscellaneous)。
 
 ```sh
 python3 scripts/check_site.py
@@ -28,7 +28,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 | 已生成的旧版网站 | [public/](public/)，由 Git 跟踪，仍有文章从这里提供 |
 | 维护脚本 | [scripts/](scripts/) 和 [build-site.sh](build-site.sh) |
 
-**新增文章**时，在对应栏目下创建 `<slug>/index.html`，再手动更新该栏目的 `index.html`。可参考 [技术文章](blogs/100b-tokens/index.html) 和 [生活随笔](miscellaneous/half-marathon-training/index.html)。改路径时保留旧地址的跳转。更多编辑约定见 [AGENTS.md](AGENTS.md)。
+**新增文章**时，在对应栏目下创建 `<slug>/index.html`，再更新 [Blog 列表](blogs/index.html) 中对应的分区。随笔列在页尾的 Misc 分区，原 Misc 首页会跳转到这里。可参考 [技术文章](blogs/100b-tokens/index.html) 和 [生活随笔](miscellaneous/half-marathon-training/index.html)。改路径时保留旧地址的跳转。更多编辑约定见 [AGENTS.md](AGENTS.md)。
 
 ## 仅在更新旧版网站时构建
 
