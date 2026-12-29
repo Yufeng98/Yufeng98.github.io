@@ -8,6 +8,11 @@
 - Follow redirects to find the real source before editing, including the English articles under `blogs/<slug>/en/`. Use relative paths for article photos and their thumbnails.
 - `external/myblog/` and `external/ai-architecture-system/` are separate Git submodules. The root `public/` tree is tracked generated output. See the README for the legacy build. A regular HTML edit needs no Hugo build or submodule update.
 
+## Keep shared UI consistent
+
+- Unless the user limits the scope, apply changes to shared elements such as icons, branding, navigation, banners and footers across every page that uses them. Check the homepage, lists, articles in every language, standalone projects, redirects and legacy pages. Update generation steps too so rebuilds keep the change.
+- Define tab and touch icons in `scripts/site_icons.py`. Run `python3 scripts/site_icons.py` after changing them or adding pages. Keep icon paths root-relative so nested pages use the same assets.
+
 ## Add or move an article
 
 1. Use a short lowercase, hyphenated slug and an `index.html` in its folder. Follow `blogs/100b-tokens/` or `miscellaneous/half-marathon-training/` for the shared layout.

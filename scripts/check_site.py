@@ -2,6 +2,8 @@
 
 from html.parser import HTMLParser
 from pathlib import Path
+import subprocess
+import sys
 from urllib.parse import unquote, urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +32,7 @@ class Page(HTMLParser):
 
 
 def main():
+    subprocess.run([sys.executable, ROOT / 'scripts/site_icons.py', '--check'], check=True)
     files = [ROOT / 'index.html']
     for folder in ('blogs', 'miscellaneous', 'projects', 'prospective-students'):
         files.extend(sorted((ROOT / folder).rglob('*.html')))

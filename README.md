@@ -13,6 +13,8 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 检查脚本使用 Python 标准库，检查手写页面的本地链接、图片、跳转目标和页内锚点。它也检查指向 `public/` 的路径是否存在，不会抓取外部网站。
 
+全站的标签页图标和触屏图标由 [site_icons.py](scripts/site_icons.py) 统一管理。更换图标或新增页面后，运行 `python3 scripts/site_icons.py` 同步所有页面。上述检查脚本会列出遗漏的页面，旧版网站构建时也会自动同步图标。
+
 ## 去哪里修改
 
 | 内容 | 位置 |
