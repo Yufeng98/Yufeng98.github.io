@@ -10,6 +10,111 @@
   line-height: 1.5;
   margin: .7rem 0;
 }
+.model-overview {
+  --overview-width: min(73rem, 100vw - 3rem);
+  width: var(--overview-width);
+  margin: 1.2rem calc((100% - var(--overview-width)) / 2);
+  font: .94rem/1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.model-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem .85rem;
+  margin-bottom: .65rem;
+}
+.model-tools input {
+  width: min(19rem, 75%);
+  padding: .45rem .65rem;
+  border: 1px solid #adc2ce;
+  border-radius: 4px;
+  font: 1rem var(--sans);
+}
+.model-tools output { color: var(--muted); }
+.model-tools a { margin-left: auto; font-weight: 600; }
+.scroll-hint { display: none; color: var(--muted); }
+@media (max-width: 72rem) {
+  .scroll-hint { display: inline; font-size: .88rem; }
+}
+.model-scroll {
+  max-height: min(62vh, 34rem);
+  overflow: auto;
+  border: 1px solid #ccd9e1;
+  border-radius: 4px;
+}
+.model-table {
+  width: 100%;
+  min-width: 68rem;
+  border-spacing: 0;
+  line-height: 1.35;
+  text-align: right;
+}
+.model-table :is(th, td) {
+  padding: .6rem .48rem;
+  border-bottom: 1px solid var(--rule);
+  background: white;
+}
+.model-table tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 9.6rem;
+  text-align: left;
+  border-right: 1px solid #d7e1e7;
+}
+.model-table tr > :nth-child(2) { text-align: left; width: 12rem; }
+.model-table tr > :nth-child(5),
+.model-table tr > :nth-child(9) { border-right: 1px solid var(--rule); }
+.model-table tr > :last-child { text-align: center; white-space: nowrap; }
+.model-table tbody td:not(:nth-child(2)) { white-space: nowrap; }
+.model-table tbody tr:nth-child(even) > * { background: #f7fafb; }
+.model-table tbody tr:is(:hover, :focus-within) > * { background: #e9f3f8; }
+.model-table tbody th { font-weight: 600; }
+.model-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #eaf1f5;
+  color: #213f54;
+  font-weight: 600;
+  border-bottom: 1px solid #bdced9;
+}
+.model-table thead th:first-child { z-index: 3; }
+.model-table button {
+  display: block;
+  position: relative;
+  width: 100%;
+  padding: .2rem .9rem .2rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.model-table button::after {
+  content: '↕';
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #527087;
+}
+.model-table [aria-sort] { background: #d2e6f0; }
+.model-table [aria-sort="ascending"] button::after { content: '↑'; }
+.model-table [aria-sort="descending"] button::after { content: '↓'; }
+.model-table button:hover { color: #036299; }
+.size-notes summary { cursor: pointer; font-weight: 600; color: #144e74; }
+.size-notes li + li { margin-top: .35rem; }
+@media (max-width: 700px) {
+  .model-overview { width: 100%; margin-inline: 0; }
+  .model-table tr > :first-child { width: 7.35rem; }
+  .model-table { min-width: 66rem; font-size: .9rem; }
+  .model-tools { column-gap: .45rem; }
+  .scroll-hint { flex-basis: 55%; }
+}
 .family-nav {
   display: flex;
   flex-wrap: wrap;

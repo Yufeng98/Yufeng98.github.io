@@ -30,24 +30,14 @@
   $('a[href="#scaling"]').textContent = '查看交互图表';
   $('#intro h2').textContent = '关于这篇综述';
   const intro = $('#intro .lede');
+  const [paper, reports] = intro.querySelectorAll('a');
+  paper.textContent = 'AI 数据中心硬件调研';
+  reports.textContent = '硬件调研报告';
   intro.replaceChildren(
-    'AI 工作负载迅速增长，带动了数据中心的大规模投资。我们在综述（',
-    intro.querySelector('a'),
-    '）中把业界的 AI 加速器按架构分成四类，对比各类架构如何组织计算和存储。我们还研究了节点、机架和 Pod 内的纵向扩展互连如何支持集合通信。比较多代产品可以看到，随着算力提升，数据供给、执行调度、通信和部署设施也必须跟上。'
+    '本图以《', paper, '》图 2 为基础，补充了', reports, '中的加速器数据。',
+    '模型规模按总参数量统计，包含每个 token 未激活的 MoE 专家。硬件指标按单个加速器统计，包括稠密 FP16/BF16 峰值算力、DRAM 带宽与容量、双向纵向扩展互连总带宽。',
+    '在数据集筛选项中只选「综述图 2」，可复现论文中的增长趋势。'
   );
-  const implications = document.createElement('p');
-  implications.className = 'lede';
-  implications.textContent = '数据中心既要支持快速演变的模型和多样的负载，也要控制数据搬移与通信开销，并处理供电和散热问题。设计者在通用性和专用性之间的取舍，从单个加速器延伸到了整个数据中心。';
-  const scope = document.createElement('p');
-  scope.className = 'lede';
-  scope.append('下图是综述图 2 的交互版。它将前沿模型的总参数量与单个加速器的稠密 FP16/BF16 算力、DRAM 带宽、DRAM 容量及纵向扩展互连带宽进行对比，并补充了');
-  const repo = document.createElement('a');
-  repo.href = 'https://github.com/Yufeng98/AI-datacenter';
-  repo.textContent = '综述数据仓库';
-  repo.target = '_blank';
-  repo.rel = 'noopener';
-  scope.append(repo, '收录的其他几代加速器。');
-  intro.after(implications, scope);
 
   $('#scaling h2').textContent = '模型规模与加速器各项指标的增长对比';
   $('#scaling .muted').textContent = '各指标均以综述图 2 中该系列的第一个观测值为基准，纵轴采用对数刻度。图例中的百分比是当前筛选结果的年化增长率。悬停查看数值和来源，点击查看详情。可以滚动或拖动缩放图表，也可以按指标、厂商、产品状态和数据集筛选。';
@@ -80,6 +70,12 @@
   $('#references p').textContent = '来源按首次引用顺序编号。当前数据点引用的条目会突出显示，其他条目以浅色显示。';
   $('#citation h2').textContent = '引用';
   $('#citation p').textContent = '如果使用了本综述或其中的数据，欢迎引用这篇论文。';
+  const repository = $('#citation .survey-repo');
+  if (repository) {
+    const [surveyRepo, publicRepo] = repository.querySelectorAll('a');
+    publicRepo.textContent = '公开硬件资料库';
+    repository.replaceChildren('模型与硬件增长数据及图表源码：', surveyRepo, '（需访问权限）。', publicRepo, '。');
+  }
   const credits = $('.wrap > .muted p');
   credits.replaceChildren('图表使用 ', credits.querySelector('a'), ' 绘制。数据与图表版权归作者所有，厂商提供的图表版权归各自所有者。');
 

@@ -34,7 +34,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 ## 中英文技术文章
 
-Blog 标题默认打开英文版，旁边的「中文」链接直达译文。手写文章的中文版在同目录或同级的 `zh/` 中，两种语言共用章节 ID，方便切换时保留位置。模型架构综述的对比数据维护在 [models.js](blogs/ai-model-architecture/models.js)。
+Blog 标题默认打开英文版，旁边的「中文」链接直达译文。手写文章的中文版在同目录或同级的 `zh/` 中，两种语言共用章节 ID，方便切换时保留位置。模型架构综述的对比数据维护在调研仓库的 `model-architecture/models.json`，由脚本生成 [models.js](blogs/ai-model-architecture/models.js)。
 
 旧站构建时依次运行以下脚本，单独更新翻译时可在仓库根目录用 `python3 scripts/脚本名.py public` 重新生成相应文件。
 
@@ -46,13 +46,15 @@ Blog 标题默认打开英文版，旁边的「中文」链接直达译文。手
 
 ## 分享未列出的文章
 
-在 dev 编辑原文，公开列表由 main 独立维护。要刷新分享页，先把目标文章从 main 的公开列表移除，确认 [unlisted_blog.py](scripts/unlisted_blog.py) 中的 `TECH` 和 `MISC` 只包含准备分享的目录名。在 dev 根目录运行以下命令，参数为 main 的工作目录。
+在 dev 编辑原文，公开列表由 main 独立维护。要刷新分享页，先把目标文章从 main 的公开列表移除，确认 [unlisted_blog.py](scripts/unlisted_blog.py) 中的 `TECH`、`MISC` 和 `PROJECTS` 只包含准备分享的目录名。在 dev 根目录运行以下命令，参数为 main 的工作目录。
 
 ```sh
 python3 scripts/unlisted_blog.py ../Yufeng98.github.io
 ```
 
 脚本把文章和配图复制到 main 的 `blogs/dev/`，已公开的文章沿用常规地址。检查 main 的变更后再发布，新增草稿不会自动上线。移除某篇文章时也要移除对应的预览目录。知道链接的人均可访问，页面的 `noindex` 标记不提供访问控制。
+
+获奖论文分析的源文件在 dev 的 `projects/motivation-mining/`，分享地址是 `/blogs/dev/motivation-mining/`。main 的 `/projects/motivation-mining/` 和 `/posts/motivation-mining/` 仅保留转址页。AI 模型架构的对照表由 `AI-datacenter-survey/model-architecture/build.py` 生成，更新步骤见调研仓库的 `update-model-architecture` skill。
 
 ## 仅在更新旧版网站时构建
 

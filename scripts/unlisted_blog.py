@@ -15,6 +15,7 @@ BASE = '/blogs/dev/'
 ORIGIN = 'https://yufeng98.github.io'
 TECH = ('ai-model-architecture', '100b-tokens', 'sparse-attention', 'kv-cache-storage-hierarchy')
 MISC = ('diaoyu-fortress', 'emperors-and-marriage', 'connecticut', 'jiaohuaji')
+PROJECTS = ('motivation-mining',)
 ITEM = re.compile(r'<li>.*?</li>', re.S)
 TITLE = re.compile(r'<a class="post-title" href="([^"]+)"')
 DIRECTIVES = '''  <meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
@@ -50,7 +51,7 @@ def index(public, paths):
                 selected.add(slug)
                 if url in published:
                     raise ValueError(f'{url} is still listed publicly')
-                return item.replace('href="../miscellaneous/', 'href="')
+                return re.sub(r'href="\.\./(?:miscellaneous|projects)/', 'href="', item)
         if url not in published:
             return ''
         # Use the dev labels and a direct translation link where it already
@@ -74,6 +75,7 @@ def build(main):
         raise ValueError('Use a separate checkout for the public site')
     paths = {f'/blogs/{s}/': s for s in TECH}
     paths.update({f'/miscellaneous/{s}/': s for s in MISC})
+    paths.update({f'/projects/{s}/': s for s in PROJECTS})
     output = main / BASE.strip('/')
     page = index((main / 'blogs/index.html').read_text(), paths)
     output.mkdir(parents=True, exist_ok=True)
