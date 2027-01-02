@@ -50,10 +50,10 @@
   <main class="wrap">
     <article class="post-prose attention">
       <h1>Sparse and Linear Attention in Long-Context Models</h1>
-      <p class="post-meta">Published <time datetime="2026-12-14">December 14</time> · Updated <time datetime="2026-12-16">December 16, 2026</time> · AI Systems · <span aria-current="page">English</span> / <a href="../zh/" lang="zh-CN" hreflang="zh-CN">中文</a></p>
-      <p>At each decoding step, a <strong>dense attention</strong> head compares the current token’s query vector with the key of every visible token. With 32,768 tokens in context, that means computing 32,768 scores to form one weighted average of the corresponding values. A key–value (KV) cache lets the model reuse keys and values, but every new query still needs its own scores.</p>
-      <p><strong>Sparse attention</strong> limits which positions contribute to the output. In <a href="#learned">DeepSeek V3.2</a>, a lightweight indexer ranks all 32,768 positions. The main attention heads then compute scores for just the top 2,048. That reduces the number of scores per head by a factor of 16, while the indexer still scans the full context.</p>
-      <p><strong>Linear attention</strong> changes how the layer stores the past. In <a href="#kda">Kimi Delta Attention</a>, each token updates a fixed-size matrix. Each query reads from the matrix. The cost per token stays constant as the context grows, so the total work in this layer grows linearly with sequence length.</p>
+      <p class="post-meta">Published <time datetime="2026-12-14">December 14</time> · Updated <time datetime="2026-12-30">December 30, 2026</time> · AI Systems · <span aria-current="page">English</span> / <a href="../zh/" lang="zh-CN" hreflang="zh-CN">中文</a></p>
+      <p>Sparse attention restricts the positions used by each query. Recurrent linear attention summarizes the history in a fixed-size state. The comparison below separates bytes read per step, retained state and the cost of selecting positions.</p>
+      <p>With 32,768 visible positions, a dense attention head computes 32,768 scores per query. In <a href="#ref-dsa">DeepSeek V3.2</a> an indexer scans all positions and selects 2,048 for the main attention heads. Each head computes 1/16 as many scores. The key–value (KV) cache does not shrink by the same factor because later queries can select different positions.</p>
+      <p><a href="#ref-kda">Kimi Delta Attention</a> updates a state matrix once per token. At fixed head dimensions, the work to update and read it is independent of context length. This bound applies to the recurrent layer. Full attention layers in a hybrid model still access historical KV entries.</p>
 
       <nav class="post-contents" aria-label="On this page">
         <a href="#costs">The cost of a query</a>
@@ -66,8 +66,8 @@
         <a href="#references">References</a>
       </nav>
 
-      <h2 id="costs">What grows with the context?</h2>
-      <p>To see where the cost comes from, consider one dense attention head. Let <var>q</var> be its query and <var>k</var><sub>i</sub> and <var>v</var><sub>i</sub> the key and value at position <var>i</var>. For keys of dimension <var>d</var>, softmax turns the scaled dot products into weights <var>p</var><sub>i</sub> that sum to one. The output <var>y</var> is the weighted average of the values.</p>
+      <h2 id="costs">Prefill and decode costs</h2>
+      <p>Consider a single dense attention head. Let <var>q</var> be its query and <var>k</var><sub>i</sub> and <var>v</var><sub>i</sub> the key and value at position <var>i</var>. For keys of dimension <var>d</var>, softmax turns the scaled dot products into weights <var>p</var><sub>i</sub> that sum to one. The output <var>y</var> is the weighted average of the values.</p>
       <div class="equations">
         <span><var>p</var><sub>i</sub> = exp(<var>q</var>ᵀ<var>k</var><sub>i</sub> / √<var>d</var>) / ∑<sub>j</sub> exp(<var>q</var>ᵀ<var>k</var><sub>j</sub> / √<var>d</var>)</span>
         <span><var>y</var> = ∑<sub>i</sub> <var>p</var><sub>i</sub> <var>v</var><sub>i</sub></span>
@@ -78,8 +78,8 @@
       <div class="equations"><span><var>y</var> − <var>y</var><sub>keep</sub> = (1 − <var>m</var>)(<var>y</var><sub>drop</sub> − <var>y</var><sub>keep</sub>).</span></div>
       <p>For example, suppose a selector retains 95% of the attention mass. If the retained and discarded values have the same average, the output is unchanged. If their averages differ by 10 along one coordinate, the output shifts by 0.5 along that coordinate. The error depends on both the discarded mass and the values it represents. A model trained with a sparse mask can also adapt what its values encode.</p>
 
-      <h2 id="selection">How do we find the positions worth reading?</h2>
-      <h3 id="local">A window, a page, or an individual token</h3>
+      <h2 id="selection">Position selection in sparse attention</h2>
+      <h3 id="local">Sliding windows, page selection and token selection</h3>
       <p>A sliding window restricts attention to the most recent <var>w</var> positions. The layer can read those keys and values from a contiguous buffer and discard older entries. Once a token leaves the window, a later query can only use its information indirectly, through intermediate tokens and layers.</p>
       <p><a href="#ref-quest">Quest</a> gives the query a say in the decision. For each page of keys, store the minimum and maximum of each coordinate. To upper-bound the dot product, pick the maximum where the corresponding query coordinate is positive and the minimum where it is negative. Rank pages by those bounds, then read the keys and values on the winning pages.</p>
       <p>Consider a page with just two keys, (1, 0) and (0, 1). For the query (1, 1), the bound is 2 although the best actual score is 1. Each coordinate picked a different winning token. Larger pages amortize the metadata but make this kind of error more likely. In <a id="fig-page-bounds" href="page-bounds.svg">this two-page example</a>, the bound even reverses the ranking.</p>
@@ -89,9 +89,9 @@
       <p>In <a href="#ref-dsa">V3.2-Exp and V3.2</a>, DeepSeek Sparse Attention uses a small <em>lightning indexer</em>. Each previous position supplies an index key. Several index query heads score it, and the current token supplies weights for combining their rectified scores.</p>
       <div class="equations"><span><var>I</var>(<var>t</var>, <var>s</var>) = ∑<sub>j</sub> <var>w</var><sub>t,j</sub> max(0, (<var>q</var><sup>I</sup><sub>t,j</sub>)ᵀ <var>k</var><sup>I</sup><sub>s</sub>)</span></div>
       <p>The top 2,048 positions form a shared list for the main MLA computation. Each attention head still computes its own weights over that list. During warm-up the dense model supplies an attention distribution for training the indexer by KL divergence. Sparse training then gives the rest of the model a chance to adapt to the restricted set.</p>
-      <p>There is a catch in calling this constant-cost attention. The expensive part sees at most 2,048 positions per query. The cheaper FP8 indexer still scans <var>T</var> keys. Summed over an entire prompt, even a small linear scan per query gives a quadratic term.</p>
+      <p>DSA has two costs. The main attention operation sees at most 2,048 positions per query. The cheaper FP8 indexer still scans <var>T</var> keys. Summed over an entire prompt, even a small linear scan per query gives a quadratic term.</p>
 
-      <h2 id="compression">DeepSeek V4 changes what an address means</h2>
+      <h2 id="compression">DeepSeek V4: compressed KV entries</h2>
       <p>In V3.2, each index entry refers to one token. In a <a href="#ref-v4">DeepSeek V4</a> compressed attention layer, each entry represents a span of tokens. Reading 512 entries can therefore cover more than 512 tokens, at the cost of losing direct access to individual values within each summary.</p>
       <figure id="fig-query-history">
         <div class="strips" role="img" aria-label="Sixteen old tokens. DSA selects individual tokens, NSA can fetch an entire original block, and V4 CSA selects a compressed entry in place of the original keys.">
@@ -106,7 +106,7 @@
       <p><strong>Heavily Compressed Attention (HCA)</strong> produces just one entry per 128 tokens and attends to every completed entry. It has no top-<var>k</var> search. Both types also preserve a 128-token sliding window of uncompressed KV. That local path covers tokens in the current, unfinished group without letting a query see the future.</p>
       <p>Take a prefix of 2<sup>20</sup> tokens. A CSA layer has 262,144 completed summaries. The <a href="#ref-configs">Flash and Pro configurations</a> select up to 512 and 1,024 respectively. An HCA layer reads all 8,192 of its much coarser summaries. So the more aggressive compressor can actually feed <em>more</em> entries to the main attention kernel. These counts exclude the common local path.</p>
 
-      <h2 id="traffic">DeepSeek V4.1 Flash shares the search across layers</h2>
+      <h2 id="traffic">DeepSeek V4.1 Flash: cross-layer KV and index reuse</h2>
       <p>Only <strong>four of the 40 main layers</strong> in <a href="#ref-v41">DeepSeek V4.1 Flash</a> produce global KV entries. The remaining layers can use local attention alone or share global entries with earlier layers. Sharing the entries saves storage. Sharing the list of selected positions also saves the cost of searching the index again.</p>
       <p>The model divides the stack into a 20-layer causal encoder and a 20-layer causal decoder. The first two layers use only a sliding window. The remaining layers use CSA2 with a local path. On the global path, the encoder pools pairs of tokens without overlap. The decoder keeps token resolution and derives its shared global KV from the encoder’s final output.</p>
       <p>In <strong>Full</strong> mode a layer produces global KV, projects the index keys and computes a new selection. A <strong>Reindex</strong> layer retains the KV and index keys but asks a new question of the index. A <strong>Reuse</strong> layer inherits the most recent selection as well. Even in Reuse mode the layer forms its own main query, so two layers reading the same 512 entries can produce different attention distributions.</p>
@@ -131,15 +131,15 @@
         <div class="track" aria-hidden="true"><i class="teal" id="pool-bar" style="width:21.25%"></i></div>
         <figcaption><b>Figure 2.</b> Index positions scored per query in the decoder, summed across five indexers. The comparison holds the number of searches fixed. The short bar counts <var>T</var> + 4 min(<var>T</var>, 16,384). It excludes the encoder, local windows and main attention. Layer numbers start at zero. <a href="#ref-v41-config">Model configuration</a>.</figcaption>
       </figure>
-      <p>Why does the second bar stop saving work at 16,384 positions? Layer 20 scores the entire visible sequence. It keeps its own best 512 entries and, separately, takes the maximum score within each group of eight. The best 2,048 groups supply a pool of up to 16,384 positions for the four later indexers. Each of them can pick a fresh 512 from this pool. At short lengths the pool covers everything.</p>
+      <p>At or below 16,384 positions, both schedules score the same number of index entries. Layer 20 scores the entire visible sequence. It keeps its own best 512 entries and, separately, takes the maximum score within each group of eight. The best 2,048 groups supply a pool of up to 16,384 positions for the four later indexers. Each of them can pick a fresh 512 from this pool. At short lengths the pool covers everything.</p>
       <p>The distinction between the two lists is important. A token ranked 700th at layer 20 can still become the top choice at layer 24. A token outside every winning group has no such route through this decoder search. The model sees that restriction during post-training.</p>
-      <h3>Reconstructing the 890 bytes per token</h3>
+      <h3>Global state: 890 bytes per token</h3>
       <p>Each global entry has 512 four-bit channels plus one byte of scale per 16 channels. That makes 256 + 32 = 288 bytes. Its 128-channel MXFP4 index key uses 64 bytes plus four scale bytes. The encoder produces three sets of these entries at half resolution, in layers 2, 8 and 14. The decoder produces one at full resolution.</p>
       <div class="equations"><span>(3 / 2 + 1) × (288 + 68) = 890 bytes/token</span></div>
       <p>At 2<sup>20</sup> tokens this is 890 MiB of global state across the model, before local windows and runtime allocations. Changing the top-512 limit alone would leave that number unchanged. Tomorrow’s query could still select any of the stored positions.</p>
 
-      <h2 id="linear">Linear attention keeps a running sum</h2>
-      <p>What if we never had to select a position? Start with an attention kernel that factors as φ(<var>q</var>)ᵀφ(<var>k</var>). We can reorder the multiplications so the past contributes to a matrix <var>S</var> and a normalizing vector <var>z</var>. For column vectors and a positive kernel, <a href="#ref-linear">causal linear attention</a> becomes</p>
+      <h2 id="linear">Linear attention as a recurrence</h2>
+      <p>Consider an attention kernel that factors as φ(<var>q</var>)ᵀφ(<var>k</var>). We can reorder the multiplications so the past contributes to a matrix <var>S</var> and a normalizing vector <var>z</var>. For column vectors and a positive kernel, <a href="#ref-linear">causal linear attention</a> becomes</p>
       <div class="equations">
         <span><var>S</var><sub>t</sub> = <var>S</var><sub>t−1</sub> + φ(<var>k</var><sub>t</sub>) <var>v</var><sub>t</sub>ᵀ</span>
         <span><var>z</var><sub>t</sub> = <var>z</var><sub>t−1</sub> + φ(<var>k</var><sub>t</sub>)</span>
@@ -148,8 +148,8 @@
       <p>Expanding the numerator gives a sum of values weighted by query–key similarities, exactly as intended for this kernel. Choosing a finite feature map generally changes the softmax kernel. The payoff is that with fixed feature and value dimensions, the state size and the work per new token are independent of prefix length. Total work is linear in sequence length.</p>
       <p>The additive update has a limitation. Suppose two tokens have the same key and scalar values of 2 and 6. With only these two tokens, the normalized readout is 4 because the keys receive equal weight. To replace the old value with 6, the layer needs a way to correct its previous prediction.</p>
 
-      <h2 id="kda">Kimi Delta Attention learns what to overwrite</h2>
-      <p>The delta rule asks what the memory would predict for the current key, then writes the prediction error. <a href="#ref-gdn">Gated DeltaNet</a> also decays the previous state by a scalar per head. <a href="#ref-kda">Kimi Delta Attention</a> gives each key channel its own decay. Rewriting Equation 1 of the Kimi Linear paper makes the order of operations easier to see.</p>
+      <h2 id="kda">Kimi Delta Attention: decay and error correction</h2>
+      <p>The delta rule predicts the value for the current key from the stored state, then writes the prediction error. <a href="#ref-gdn">Gated DeltaNet</a> also decays the previous state by a scalar per head. <a href="#ref-kda">Kimi Delta Attention</a> gives each key channel its own decay. Rewriting Equation 1 of the Kimi Linear paper makes the order of operations easier to see.</p>
       <div class="equations">
         <span><var>D</var> = diag(<var>α</var><sub>t</sub>) <var>S</var><sub>t−1</sub></span>
         <span><var>r</var> = <var>v</var><sub>t</sub> − <var>D</var>ᵀ <var>k</var><sub>t</sub></span>
@@ -157,7 +157,7 @@
         <span><var>o</var><sub>t</sub> = <var>S</var><sub>t</sub>ᵀ <var>q</var><sub>t</sub></span>
       </div>
       <p>Here <var>S</var> has one row per key channel and one column per value channel. The first step scales each row. The second reads the decayed state at the write key. The third applies a rank-one correction of strength <var>β</var>. This recurrence has its own readout and uses no running denominator.</p>
-      <p>For a unit-length key and <var>β</var> = 1, reading back at that same key gives exactly the new value. What happens to another query <var>u</var>? Its answer changes by <var>β</var> (<var>u</var>ᵀ<var>k</var>) <var>r</var>. This is a useful way to see interference in a finite memory.</p>
+      <p>For a unit-length key and <var>β</var> = 1, reading back at that same key gives exactly the new value. For another query <var>u</var>, the result changes by <var>β</var> (<var>u</var>ᵀ<var>k</var>) <var>r</var>. The correction has no effect on queries orthogonal to the key.</p>
       <figure id="delta-demo">
         <div class="plot-title">Writing 6 over a prediction of 2</div>
         <div class="control" hidden>
@@ -180,7 +180,7 @@
       <p>Decay and correction do different jobs. If the key is (1, 0), the delta update can only change the first row. A gate of (1, 0.5) can still halve the second row before the write. With a single decay for the whole head, we would also halve the first row. KDA lets the model learn the two retention times separately.</p>
       <p>Constant state can still be expensive. A 128 × 128 matrix in FP32 occupies 64 KiB <em>per head</em>, before convolution state. Moving that matrix in and out of memory after every prompt token would squander much of the gain. The <a href="#ref-kernel">chunkwise algorithm</a> combines updates within a chunk into parallel matrix operations and propagates state across chunks. At decode time the recurrent form handles one new token directly.</p>
 
-      <h3>When does linear work become cheaper?</h3>
+      <h3>FLOP crossover for KDA and full attention</h3>
       <p>Using the per-head training FLOP estimates in <a href="#ref-kda">Kimi Linear, §6.3</a>, let the chunk length <var>C</var> be 64 and the head dimension <var>d</var> be 128. The two attention kernels have very different coefficients.</p>
       <div class="equations">
         <span>KDA ≈ <var>T</var>(6<var>d</var>² + 3<var>Cd</var> + <var>C</var>²) = 126,976<var>T</var></span>
@@ -188,12 +188,12 @@
       </div>
       <p>These curves cross at 496 tokens. At 8,192 tokens the full-attention term is already about 16.5 times larger. Now take four otherwise identical layers and switch three to KDA. The ratio falls to 4 / (1 + 3 / 16.5) ≈ 3.4×, even before projections and feed-forward layers. This toy estimate ignores chunk rounding and differences in kernel utilization. It explains why a hybrid can retain a quadratic term and still save substantial work at practical lengths.</p>
 
-      <h2 id="systems">What a hybrid model has to remember</h2>
+      <h2 id="systems">Prefix reuse in hybrid models</h2>
       <p><a href="#ref-kda">Kimi Linear</a> interleaves three KDA layers with one full-attention MLA layer. Kimi K3 also combines KDA with gated MLA. <a href="#ref-k31">Kimi K3.1 Pro</a> pairs 69 KDA layers with 24 gated DSA layers. The KDA layers update a fixed-size state, while the DSA layers can retrieve individual positions from the history.</p>
-      <p>There is a surprising consequence for serving. Suppose two requests agree on their first 2,800 tokens. A KV page can be shared up to a valid boundary. A recurrent state saved after token 3,000 already includes 200 tokens from the wrong branch. Truncating a pointer cannot undo those writes.</p>
+      <p>KV pages and recurrent snapshots can have different reuse boundaries. Suppose two requests agree on their first 2,800 tokens. A KV page can be shared up to a valid boundary. A recurrent state saved after token 3,000 already includes 200 tokens from the wrong branch. Truncating a pointer cannot undo those writes.</p>
       <p>In <a href="#ref-k3">Figure 12 of the K3 report</a>, a 6,144-token physical page contains twelve 512-token hash blocks. A matching prefix of 2,800 tokens yields a hit at 2,560, where the MLA pages match and every KDA group has a checkpoint. The request copies the checkpoint into private state and recomputes the remaining 240 shared tokens. The checkpoint policy determines how much of that theoretical prefix reuse is real.</p>
       <p>The distinction matters when estimating the cost of a longer context. Doubling the context leaves the size of a KDA layer’s running state unchanged. In a V3.2 DSA layer, the main attention still selects at most 2,048 positions, but the indexer has twice as many keys to score. A useful comparison separates the bytes retained for future queries, the positions searched and the entries used to compute each output.</p>
-      <p class="companion">The companion article, <a href="../../kv-cache-storage-hierarchy/en/">Where Does the KV Cache Live?</a>, follows the selected data from storage to the layer that needs it.</p>
+      <p class="companion">For placement and I/O scheduling, see <a href="../../kv-cache-storage-hierarchy/en/">Where Does the KV Cache Live?</a></p>
 
       <h2 id="references">References</h2>
       <ol class="reading">

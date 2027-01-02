@@ -8,7 +8,7 @@
 
   <meta charset="utf-8">
   <meta name="author" content="Yufeng Gu" />
-  <meta name="description" content="Compare 33 open-weight models by attention, expert routing and looped depth. Explore how model architecture changes KV storage, memory traffic and execution.">
+  <meta name="description" content="Attention, expert routing, layer reuse and inference costs across 33 open-weight models.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -54,13 +54,14 @@
   <main class="wrap">
     <article class="post-prose model-survey">
       <h1>AI Model Architecture</h1>
-      <p class="post-meta"><time datetime="2026-12-29">December 29, 2026</time> · <span aria-current="page">English</span> / <a href="zh/" lang="zh-CN" hreflang="zh-CN">中文</a></p>
+      <p class="post-meta"><time datetime="2026-12-29">December 29, 2026</time> · Updated <time datetime="2026-12-31">December 31</time> · <span aria-current="page">English</span> / <a href="zh/" lang="zh-CN" hreflang="zh-CN">中文</a></p>
 
-      <p>What changed between Kimi K3 and K3.1 Pro? Both have 2.8 trillion parameters. In each routed layer, both select 16 of 896 experts for a token. Even the number of layers is the same. The difference that matters for a long prompt is buried in 24 of the 93 layers. K3 reads the entire history in those layers. K3.1 Pro learns which positions to read.</p>
+      <p>This survey compares the text backbones of 33 open-weight releases by model family. It covers the state each attention layer stores and reads, the experts each token activates and the number of times each set of weights runs.</p>
 
-      <p>Whenever a new model comes out, I want to know what my hardware will actually do for the next token. I start with three questions. What state survives from earlier tokens? Which weights does this token use? How many times does it run through them?</p>
+      <p>DeepSeek V2, V3 and V4-Pro have <span data-scaling-id="deepseek_v2">236B</span>, <span data-scaling-id="deepseek_v3">671B</span> and <span data-scaling-id="deepseek_v4">1,600B</span> total parameters, respectively. V2 and V3 compress KV with MLA. V3.2 adds a sparse index, and V4-Pro attends to compressed groups of tokens. The <a href="/public/blogs/ai-datacenter-survey/">model and hardware scaling chart</a> uses total parameters, as in Figure 2 of the <a href="https://arxiv.org/abs/2609.26829">datacenter hardware survey</a>. Per-token computation and memory traffic also depend on the layer design.</p>
 
-      <nav class="family-nav" aria-label="Jump to a model family">
+      <nav class="family-nav" aria-label="Model families and references">
+        <a href="#models">All models</a>
         <a href="#deepseek">DeepSeek</a>
         <a href="#kimi">Kimi</a>
         <a href="#minimax">MiniMax</a>
@@ -71,7 +72,48 @@
         <a href="#nemotron">NVIDIA Nemotron</a>
         <a href="#glm">GLM</a>
         <a href="#thinking">Thinking Machines</a>
+        <a href="#references">References</a>
       </nav>
+
+      <h2 id="models">Architecture comparison</h2>
+      <p>In a DeepSeek V3 MoE layer, each token uses 8 of 256 routed experts (3.13%) and one shared expert. Across the model, it activates 37B of 671B parameters (5.51%). The two percentages differ because the parameter count also includes attention, shared experts and other layers.</p>
+
+      <div class="model-overview">
+        <div class="model-tools">
+          <input type="search" aria-label="Filter models or attention" placeholder="Search model or attention…">
+          <output aria-live="polite"></output>
+          <span class="scroll-hint">Scroll sideways for more columns</span>
+          <a href="#compare">Compare two models ↓</a>
+        </div>
+        <div class="model-scroll" role="region" aria-labelledby="models" tabindex="0">
+          <table class="model-table" aria-labelledby="models" aria-describedby="model-key">
+            <thead>
+              <tr>
+                <th scope="col">Model</th>
+                <th scope="col">Attention / state</th>
+                <th scope="col"><button type="button" data-sort="total_b">Total<br>(B)</button></th>
+                <th scope="col"><button type="button" data-sort="active_b">Active<br>(B)</button></th>
+                <th scope="col"><button type="button" data-sort="activeShare">Active<br>share</button></th>
+                <th scope="col"><button type="button" data-sort="selected">Used<br>k</button></th>
+                <th scope="col"><button type="button" data-sort="routed">Pool<br>N</button></th>
+                <th scope="col"><button type="button" data-sort="expertShare">Experts<br>k / N</button></th>
+                <th scope="col"><button type="button" data-sort="shared">Shared</button></th>
+                <th scope="col">Depth</th>
+                <th scope="col"><button type="button" data-sort="weightGB">BF16<br>(GB)</button></th>
+                <th scope="col">Sources</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <noscript>Enable JavaScript to load the comparison table. The family sections below include the primary sources.</noscript>
+        </div>
+        <p class="scope" id="model-key">B = billion parameters. Active share = active / total per token. The routed share k / N excludes shared experts. BF16 weights = 2 bytes per reported parameter, in decimal GB. A dash means not applicable or not separately reported.</p>
+        <details class="size-notes scope" id="size-notes">
+          <summary>Counting conventions and exceptions (*)</summary>
+          <p>Sizes follow the cited releases, which differ in how they count embeddings and auxiliary modules. BF16 is a common weight-only baseline, not the actual checkpoint size or runtime memory. Depth counts text layers during decoding, excluding vision encoders and prediction heads. Arrows separate distinct layers from executions. Nemotron counts modules.</p>
+          <ul></ul>
+        </details>
+      </div>
 
       <h2 id="compare">Compare two checkpoints</h2>
 
@@ -83,13 +125,13 @@
         <div class="model-grid" aria-live="polite"></div>
       </div>
 
-      <p class="comparison-key scope">Read <strong>16/896 + 2</strong> as 16 selected experts from a pool of 896, plus two shared experts. Depth counts layers in the text backbone during decoding. It excludes vision encoders and prediction heads. An arrow separates distinct weight layers from executions. Nemotron counts individual modules. Model names link to the discussion and each source identifies the release.</p>
+      <p class="comparison-key scope">For a layer with k selected experts, N routed experts and s shared experts, the fraction including shared experts is (k + s) / (N + s). Each expert counts once regardless of width.</p>
 
-      <h2 id="history">What does a token leave behind?</h2>
+      <h2 id="history">Attention state and KV storage</h2>
 
       <p>In ordinary causal attention, each layer saves keys and values (KV) so future queries can look up earlier tokens. <a href="https://arxiv.org/abs/2305.13245">Grouped-query attention</a> (GQA) lets several query heads share a KV head. That shrinks each entry. A sliding window bounds the number of entries. A sparse index limits which entries a query reads. A recurrent layer instead updates a state whose size is independent of the sequence length. A model can use several of these tricks at once.</p>
 
-      <h3 id="deepseek">DeepSeek · Compress the entry, select the history, then share it</h3>
+      <h3 id="deepseek">DeepSeek · KV compression, sparse indexing and reuse</h3>
 
       <p><a href="https://arxiv.org/abs/2405.04434">DeepSeek-V2</a> introduced multi-head latent attention (MLA). An optimized implementation caches a latent vector and a separate rotary position component in place of the full per-head keys and values. In <a href="https://huggingface.co/deepseek-ai/DeepSeek-V3/blob/e815299b0bcbac849fa540c768ef21845365c9eb/config.json">V3</a>, these have 512 and 64 elements. At two bytes each, that’s <strong>1,152 bytes per token per layer</strong> before metadata. V2’s MoE selects 6 of 160 routed experts alongside two shared experts. <a href="https://arxiv.org/abs/2412.19437">V3</a> moves to 8 of 256 plus one shared expert.</p>
 
@@ -99,19 +141,19 @@
 
       <p><a href="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash">V4.1-Flash</a> splits the backbone into 20 causal encoder layers and 20 decoder layers. The decoder derives its global KV from the encoder’s final states. This lets prompt processing skip much of the decoder’s work. DeepSeek reports 8B active parameters per token during prefill and 16B during decoding. CSA2 separates producing KV, refreshing the shortlist and reusing it across layers. The <a href="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/1589ebaad349c28fa53ee02584ff0b48c1728522/config.json">December checkpoint</a> still exposes those two stages. For a bandwidth estimate, count cache producers and index refreshes separately from attention calls.</p>
 
-      <h3 id="kimi">Kimi · Keep the recurrent layers, change the lookup</h3>
+      <h3 id="kimi">Kimi · Recurrent state and indexed attention</h3>
 
-      <p><a href="https://huggingface.co/moonshotai/Kimi-K2.7-Code/blob/74797c9c62378b951a1f6fcf5c4631024e9b8bef/config.json">K2.7-Code</a> uses MLA. In parallel, <a href="https://huggingface.co/moonshotai/Kimi-Linear-48B-A3B-Instruct">Kimi Linear</a> developed Kimi Delta Attention (KDA), a variant of <a href="https://arxiv.org/abs/2412.06464">Gated DeltaNet</a>. Think of its state as a small associative memory. For each new key, the layer predicts a value from the state and writes back a correction. Fine-grained gates control how much old information survives. The state has fixed dimensions, so a later query cannot directly address an arbitrary old token in that layer.</p>
+      <p><a href="https://huggingface.co/moonshotai/Kimi-K2.7-Code/blob/74797c9c62378b951a1f6fcf5c4631024e9b8bef/config.json">K2.7-Code</a> uses MLA. In parallel, <a href="https://huggingface.co/moonshotai/Kimi-Linear-48B-A3B-Instruct">Kimi Linear</a> developed Kimi Delta Attention (KDA), a variant of <a href="https://arxiv.org/abs/2412.06464">Gated DeltaNet</a>. For each new key, the layer predicts a value from the state and writes back a correction. Fine-grained gates control how much old information survives. The state has fixed dimensions, so a later query cannot directly address an arbitrary old token in that layer.</p>
 
-      <p><a href="https://huggingface.co/moonshotai/Kimi-K3">K3</a> combines 69 KDA layers with 24 gated MLA layers. <a href="https://huggingface.co/moonshotai/Kimi-K3.1-Pro">K3.1 Pro</a> replaces those 24 full-history layers with gated DSA, with an index budget of 2,048. Both keep two shared experts and select 16 of 896 in their routed layers. When benchmarking the change, hold the batch and generated length fixed, then sweep prompt length. Measure indexer time separately from the time spent reading the selected values.</p>
+      <p><a href="https://huggingface.co/moonshotai/Kimi-K3">K3</a> combines 69 KDA layers with 24 gated MLA layers. <a href="https://huggingface.co/moonshotai/Kimi-K3.1-Pro">K3.1 Pro</a> replaces those 24 full-history layers with gated DSA, with an index budget of 2,048. Both keep two shared experts and select 16 of 896 in their routed layers. A comparison at fixed batch size and output length can vary the prompt length and measure indexing and retrieval time separately.</p>
 
-      <h3 id="minimax">MiniMax · What is one sparse read?</h3>
+      <h3 id="minimax">MiniMax · Block selection in sparse attention</h3>
 
       <p><a href="https://huggingface.co/MiniMaxAI/MiniMax-Text-01">MiniMax-Text-01</a> interleaved Lightning Attention with softmax attention. <a href="https://huggingface.co/MiniMaxAI/MiniMax-M2.5/blob/36f171c15db66576b4b40a4011eb77fe9ac770c2/config.json">M2.5</a> uses GQA with 48 query heads and eight KV heads. <a href="https://huggingface.co/MiniMaxAI/MiniMax-M3/blob/8f11016727d9e05be3ca12d45ce8ad88ccb2bafe/config.json">M3</a> uses full attention for the first three layers and MiniMax Sparse Attention (MSA) for the other 57. <a href="https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash">M3.1-Flash</a> uses MSA in all 60. Its MoE layers select four of 128 routed experts and add one shared expert.</p>
 
       <p>In <a href="https://arxiv.org/abs/2606.13392">MSA</a>, each GQA group can choose its own blocks. The <a href="https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash/blob/ce7f4df87d2e05262f5775f373dac4772f134041/config.json">M3.1-Flash configuration</a> specifies 16 blocks of 128 positions. Within a chosen block the model still computes attention over the individual keys and values. A block of 128 is a retrieval unit here. In DeepSeek HCA, 128 is a compression factor.</p>
 
-      <h3 id="qwen">Qwen · Same layer schedule, different keys</h3>
+      <h3 id="qwen">Qwen · Hybrid layer schedules and block sizes</h3>
 
       <p>In <a href="https://huggingface.co/Qwen/Qwen3.5-35B-A3B">Qwen3.5-35B-A3B</a> a group of four layers contains three Gated DeltaNet layers and one gated attention layer. <a href="https://huggingface.co/Qwen/Qwen4-35B-A3B">Qwen4-35B-A3B</a> keeps the same ten groups, but the fourth layer in each now uses Qwen Sparse Attention (QSA). The model card gives its budget as 512 blocks of four tokens. The config still labels these slots <code>full_attention</code>. The indexer fields and implementation explain what actually runs.</p>
 
@@ -127,9 +169,9 @@
         <figcaption>Figure 1. Three nominal budgets of 2,048 positions, grouped at different granularities. Each strip illustrates how 128 selected positions are grouped, from 128 singletons to one contiguous block. Group overlap, partially filled blocks and local masks affect the actual traffic.</figcaption>
       </figure>
 
-      <p>For a thought experiment, put the cache in 128-token pages. If each of 2,048 individual picks lands on a different page, the gather touches 2,048 pages. Sixteen aligned 128-token blocks touch 16 pages for one group. That is a worst-case contrast in page coverage. The number of memory transactions depends on the kernel, the cache line size and the overlap across groups.</p>
+      <p>Assume 128 tokens per cache page. If each of 2,048 individual picks lands on a different page, the gather touches 2,048 pages. Sixteen aligned 128-token blocks touch 16 pages for one group. That is a worst-case contrast in page coverage. The number of memory transactions depends on the kernel, the cache line size and the overlap across groups.</p>
 
-      <h2 id="routing">Which weights does one token use?</h2>
+      <h2 id="routing">Expert routing and batch-level weight access</h2>
 
       <p>In a sparse mixture of experts (MoE), a router scores the token and dispatches it to a subset of feed-forward networks. A shared expert runs regardless of that choice. Two counts matter at deployment. The active path determines much of the arithmetic per token. The union of experts across the batch determines which weights must be available for that step.</p>
 
@@ -155,13 +197,13 @@
 
       <h3 id="gemma">Google · Switch, Gemini and Gemma</h3>
 
-      <p>Google’s <a href="https://www.jmlr.org/papers/v23/21-0998.html">Switch Transformer</a> showed how far a top-one router could scale. Google later disclosed an MoE design for <a href="https://blog.google/innovation-and-ai/products/google-gemini-next-generation-model-february-2024/">Gemini 1.5</a>. I use Gemini here as historical context. Its public description does not give us the checkpoint-level routing details we can inspect in Gemma.</p>
+      <p>Google’s <a href="https://www.jmlr.org/papers/v23/21-0998.html">Switch Transformer</a> showed how far a top-one router could scale. Google later disclosed an MoE design for <a href="https://blog.google/innovation-and-ai/products/google-gemini-next-generation-model-february-2024/">Gemini 1.5</a>. The Gemini 1.5 announcement omits layer-level routing details, so the comparison table uses the published Gemma configurations.</p>
 
       <p><a href="https://arxiv.org/abs/2408.00118">Gemma 2</a> interleaves local and global attention. <a href="https://arxiv.org/abs/2503.19786">Gemma 3</a> increases the share of local layers. In <a href="https://ai.google.dev/gemma/docs/core/model_card_4">Gemma 4</a> the 31B and 26B-A4B text stacks both put a global layer after every five local layers. The <a href="https://huggingface.co/google/gemma-4-31B-it/blob/842da3794eaa0b77d5f08bae87a17459d91ff475/config.json">31B</a> is dense. The <a href="https://huggingface.co/google/gemma-4-26B-A4B-it/blob/4d7ae4984b7db7de8f8457170b3f1a419ee76d52/config.json">26B-A4B</a> adds an MoE path selecting eight of 128 experts alongside a dense path. These two models illustrate how the reach of a query can stay the same while the feed-forward work changes.</p>
 
-      <h3 id="oss">OpenAI · A cache calculation for gpt-oss</h3>
+      <h3 id="oss">OpenAI · KV storage in gpt-oss</h3>
 
-      <p><a href="https://openai.com/index/introducing-gpt-oss/">gpt-oss</a> makes a useful controlled comparison. <a href="https://huggingface.co/openai/gpt-oss-20b/blob/6cee5e81ee83917806bbde320786a8fb61efebee/config.json">20b</a> and <a href="https://huggingface.co/openai/gpt-oss-120b/blob/b5c939de8f754692c1647ca79fbf85e8c1e70f8a/config.json">120b</a> both route to four experts per layer, but the pool grows from 32 to 128 and depth increases from 24 to 36. Both alternate a 128-token sliding window with full attention. Both have 64 query heads, eight KV heads and a head dimension of 64.</p>
+      <p><a href="https://openai.com/index/introducing-gpt-oss/">gpt-oss</a> <a href="https://huggingface.co/openai/gpt-oss-20b/blob/6cee5e81ee83917806bbde320786a8fb61efebee/config.json">20b</a> and <a href="https://huggingface.co/openai/gpt-oss-120b/blob/b5c939de8f754692c1647ca79fbf85e8c1e70f8a/config.json">120b</a> both route to four experts per layer, but the pool grows from 32 to 128 and depth increases from 24 to 36. Both alternate a 128-token sliding window with full attention. Both have 64 query heads, eight KV heads and a head dimension of 64.</p>
 
       <p>In 20b, a token in one layer consumes <code>2 × 8 × 64 × 2 = 2,048</code> bytes of BF16 keys and values. At length T the 12 full layers retain T positions each. If a runtime evicts expired entries, the other 12 retain at most 128 each. At 131,072 tokens that gives <strong>3 GiB plus 3 MiB</strong>. The 3 MiB term stops growing as soon as the window fills.</p>
 
@@ -177,25 +219,25 @@
         <figcaption>Figure 3. Logical KV payload for one sequence with two-byte elements. Move the slider to double or halve the sequence length. Excludes weights, allocator rounding, workspace and replication. A runtime that retains the entire local cache will use more.</figcaption>
       </figure>
 
-      <h3 id="nemotron">NVIDIA Nemotron · Read the block sequence</h3>
+      <h3 id="nemotron">NVIDIA Nemotron · Module counts and routing width</h3>
 
       <p>A decoder layer often contains both attention and an MLP. NVIDIA counts them differently. <a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16/blob/2dc98e2afe4face0e4ce40972a915c45368bd34a/config.json">Nemotron 3 Super</a> lists 88 modules, consisting of 40 Mamba-2 state-space blocks, 40 MoE blocks and eight attention blocks. <a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16/blob/77df655d5e9f8362164ed14dd8b48f8bce657498/config.json">Ultra</a> has 48, 48 and 12 respectively. Multiplying a conventional KV formula by 88 or 108 would charge the MoE layers for a cache they never allocate.</p>
 
-      <p>Both select 22 of 512 routed experts plus one shared expert. The high fan-out makes more sense after reading the <a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16">LatentMoE design</a>. Super projects a 4,096-wide representation to 1,024 dimensions on the routed path. Ultra projects 8,192 to 2,048. At equal precision a dispatched latent vector is a quarter as wide. Total network traffic still depends on how many destinations are remote and whether several experts share the same destination. <a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16">3.5 Super VL</a> retains Super’s backbone pattern and adds a vision encoder and connector.</p>
+      <p>Both select 22 of 512 routed experts plus one shared expert. The <a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16">LatentMoE design</a> reduces the width of the routed vectors. Super projects a 4,096-wide representation to 1,024 dimensions on the routed path. Ultra projects 8,192 to 2,048. At equal precision a dispatched latent vector is a quarter as wide. Total network traffic still depends on how many destinations are remote and whether several experts share the same destination. <a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16">3.5 Super VL</a> retains Super’s backbone pattern and adds a vision encoder and connector.</p>
 
-      <h2 id="depth">How many times do the weights run?</h2>
+      <h2 id="depth">Layer reuse and execution depth</h2>
 
       <p>A recurrent state such as KDA carries information from token to token. A looped Transformer repeats a group of layers <em>within</em> one token’s forward pass. A generated reasoning trace adds new tokens. All three have a time dimension, but only the second one ties the weights of successive passes through depth.</p>
 
-      <h3 id="glm">GLM · Two branches of the same family</h3>
+      <h3 id="glm">GLM · Hybrid attention and looped layers</h3>
 
-      <p><a href="https://huggingface.co/zai-org/GLM-4.7/blob/602d01efcdd332c5238ca4bcede555defbe83eb7/config.json">GLM-4.7</a> uses GQA and selects eight of 160 routed experts. <a href="https://huggingface.co/zai-org/GLM-5">GLM-5</a> and <a href="https://huggingface.co/zai-org/GLM-5.2/blob/cf457fa734ab149ffef225f80893eb38c6ff5cdc/config.json">5.2</a> introduce a sparse index over the KV history, with eight of 256 routed experts. <a href="https://huggingface.co/zai-org/GLM-5.3-Flash/blob/46a050bec13002ad29ee795c16e61cf4fa3c4a9c/config.json">5.3-Flash</a> mixes 34 linear attention layers with 11 DSA layers. It would be easy to assume the next flagship simply scales up that mixture.</p>
+      <p><a href="https://huggingface.co/zai-org/GLM-4.7/blob/602d01efcdd332c5238ca4bcede555defbe83eb7/config.json">GLM-4.7</a> uses GQA and selects eight of 160 routed experts. <a href="https://huggingface.co/zai-org/GLM-5">GLM-5</a> and <a href="https://huggingface.co/zai-org/GLM-5.2/blob/cf457fa734ab149ffef225f80893eb38c6ff5cdc/config.json">5.2</a> introduce a sparse index over the KV history, with eight of 256 routed experts. <a href="https://huggingface.co/zai-org/GLM-5.3-Flash/blob/46a050bec13002ad29ee795c16e61cf4fa3c4a9c/config.json">5.3-Flash</a> mixes 34 linear attention layers with 11 DSA layers.</p>
 
-      <p>Open the <a href="https://huggingface.co/zai-org/GLM-5.4/blob/e123c583d8cea643b7fec941d9b4b925a4ca4c2b/config.json">GLM-5.4 configuration</a> and look for <code>loop_prelude_layers</code>, <code>loop_layers</code>, <code>loop_cycles</code> and <code>loop_coda_layers</code>. The values are 26, 28, 2 and 24. The <a href="https://huggingface.co/zai-org/GLM-5.4">looped backbone</a> stores <strong>78 distinct layers</strong> and executes <strong>26 + 2 × 28 + 24 = 106</strong> layer applications. It uses indexed attention. The count excludes the vision tower and multi-token prediction head.</p>
+      <p>The <a href="https://huggingface.co/zai-org/GLM-5.4/blob/e123c583d8cea643b7fec941d9b4b925a4ca4c2b/config.json">GLM-5.4 configuration</a> specifies <code>loop_prelude_layers</code>, <code>loop_layers</code>, <code>loop_cycles</code> and <code>loop_coda_layers</code> as 26, 28, 2 and 24, respectively. The <a href="https://huggingface.co/zai-org/GLM-5.4">looped backbone</a> stores <strong>78 distinct layers</strong> and executes <strong>26 + 2 × 28 + 24 = 106</strong> layer applications. It uses indexed attention. The count excludes the vision tower and multi-token prediction head.</p>
 
-      <p>Does a second pass through 28 layers also mean 28 more searches over the history? The <a href="https://raw.githubusercontent.com/zai-org/GLM-5/refs/heads/main/resources/model_54.png">GLM-5.4 architecture diagram</a> shows how the model avoids them. Pass one saves the latent KV and the indices of up to 2,048 positions. Pass two reuses that sparse prefix and builds a fresh 128-token local window. A new query attends to both in a single softmax. This is a case where counting layer executions overestimates the number of index lookups.</p>
+      <p>The <a href="https://raw.githubusercontent.com/zai-org/GLM-5/refs/heads/main/resources/model_54.png">GLM-5.4 architecture diagram</a> shows how the two passes share index results. Pass one saves the latent KV and the indices of up to 2,048 positions. Pass two reuses that sparse prefix and builds a fresh 128-token local window. A new query attends to both in a single softmax. This is a case where counting layer executions overestimates the number of index lookups.</p>
 
-      <h3 id="thinking">Thinking Machines · Turn depth into a variable</h3>
+      <h3 id="thinking">Thinking Machines · Fixed and variable loop counts</h3>
 
       <p>The first <a href="https://huggingface.co/thinkingmachines/Inkling">Inkling</a> combines local and global attention with six of 256 routed experts and two shared experts. <a href="https://huggingface.co/thinkingmachines/Inkling-2-Small">Inkling 2 Small</a> uses 48 layers and eight of 384 experts. <a href="https://huggingface.co/thinkingmachines/Inkling-2-Mini">Inkling 2 Mini</a> has just 24 layers of weights, routes to eight of 128 experts, and runs its <a href="https://huggingface.co/thinkingmachines/Inkling-2-Mini/blob/main/config.json">middle 12 layers</a> three times. That gives it 48 layer applications, the same count as Small, with different widths, routing and weight reuse.</p>
 
@@ -214,15 +256,24 @@
         <figcaption>Figure 4. The slider follows the variable-loop research checkpoint. Inkling 2 Mini always uses three passes. The diagram shows layer counts. Timing requires a separate measurement.</figcaption>
       </figure>
 
-      <p>A second pass sees different hidden states and can select different experts. Shared weights can reduce checkpoint size while still requiring another read from HBM. KV reuse across passes needs its own mechanism. For a looped model I would measure per-pass expert histograms, KV allocation and time per output token before making a claim about efficiency.</p>
+      <p>A second pass sees different hidden states and can select different experts. Shared weights can reduce checkpoint size while still requiring another read from HBM. KV reuse across passes needs its own mechanism. Relevant measurements include per-pass expert histograms, KV allocation and time per output token.</p>
 
-      <h2 id="method">Reading the next release</h2>
+      <h2 id="method">Comparing inference costs</h2>
 
-      <p>Three details in the files above have changed the way I read model cards. A field named <code>full_attention</code> can hide a sparse indexer. Kimi’s 896 routed experts operate on a 3,584-dimensional representation, half the model width. A model with 24 sets of layer weights can execute 48 layers. I now try to draw the path of one token before comparing parameter counts.</p>
+      <p>Layer labels alone do not specify the computation. A <code>full_attention</code> layer can include a sparse indexer. Kimi K3 routes 3,584-dimensional vectors, half the backbone width. Inkling 2 Mini stores 24 distinct sets of layer weights but executes 48 layers per token.</p>
 
-      <p>For a real workload, I would record peak live KV bytes at a fixed prompt length, bytes read per decode step, the number of distinct experts reached by a batch and the number of serial layer applications. If two models differ on all four, a single tokens-per-second number tells me little about where the time went.</p>
+      <p>At fixed prompt length, batch size and precision, compare peak live KV bytes, bytes read per decode step, distinct experts per batch and serial layer executions. These measure storage, memory traffic, the weight working set and sequential dependencies, respectively.</p>
 
       <p class="scope">Scope · December 2026. The comparison covers 33 selected open-weight releases. Linked model cards, technical reports and configuration files are the sources. The examples are calculations, not measured throughput. Exact runtime traffic depends on kernels, precision and parallelism.</p>
+
+      <h2 id="references">References and data</h2>
+      <ol>
+        <li>Gu, Wang &amp; Das. <a href="https://arxiv.org/abs/2609.26829">Balancing Generality and Specialization: A Survey on AI Datacenter Hardware Architecture</a>, 2026. Figure 2: total model parameters and per-accelerator metrics.</li>
+        <li>Model configurations and hardware scaling data: <a href="https://github.com/Yufeng98/AI-datacenter-survey">AI Datacenter Survey</a> (access required). <a href="https://github.com/Yufeng98/AI-datacenter">Public hardware reports</a>.</li>
+        <li>DeepSeek-AI. <a href="https://arxiv.org/abs/2405.04434">DeepSeek-V2</a>, <a href="https://arxiv.org/abs/2412.19437">DeepSeek-V3 Technical Report</a>, <a href="https://api-docs.deepseek.com/news/news260424/">DeepSeek V4 Preview</a>. Model sizes, MLA and expert routing.</li>
+        <li><a href="https://arxiv.org/abs/2412.06464">Gated DeltaNet</a>, <a href="https://huggingface.co/moonshotai/Kimi-Linear-48B-A3B-Instruct">Kimi Linear</a>, <a href="https://www.jmlr.org/papers/v23/21-0998.html">Switch Transformers</a>. Recurrent state updates and sparse routing.</li>
+        <li>For layer counts, expert routing and attention settings, see the release links in the <a href="#models">comparison table</a> and the <a href="https://huggingface.co/zai-org/GLM-5.4">GLM-5.4 model card</a>.</li>
+      </ol>
     </article>
   </main>
 

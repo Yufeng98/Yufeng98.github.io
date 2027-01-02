@@ -30,7 +30,7 @@
 
 <section id="intro">
   <h2>About the survey</h2>
-  <p class="lede">Rapidly growing AI workloads are driving large investments in AI datacenters. This survey (<a href="https://arxiv.org/abs/2609.26829" target="_blank" rel="noopener">arXiv:2609.26829</a>) classifies industrial AI accelerators into four architectural categories and compares their compute and memory organizations. It examines how node-, rack-, and pod-scale scale-up interconnects support collective communication, and it traces architectural evolution across accelerator generations, showing how increases in arithmetic throughput are accompanied by changes in data delivery, execution coordination, communication, and deployment infrastructure. Together, these analyses highlight key challenges in future AI datacenter design, from workload flexibility, data movement, and communication efficiency to power delivery, cooling, and rapid model evolution, and they show how the trade-off between generality and specialization extends from individual accelerators to datacenter-scale systems. The chart below is an interactive version of the survey's scaling figure: frontier-model parameter counts against per-accelerator dense FP16/BF16 compute, DRAM bandwidth and capacity, and scale-up interconnect bandwidth, extended with accelerator generations documented in the survey's data repository (GitHub: <a href="https://github.com/Yufeng98/AI-datacenter" target="_blank" rel="noopener">github.com/Yufeng98/AI-datacenter</a>).</p>
+  <p class="lede">This chart extends Figure 2 of the <a href="https://arxiv.org/abs/2609.26829" target="_blank" rel="noopener">AI datacenter hardware survey</a> with accelerator data from the <a href="https://github.com/Yufeng98/AI-datacenter" target="_blank" rel="noopener">hardware reports</a>. Model size counts all parameters, including inactive MoE experts. Hardware values are per accelerator: peak dense FP16/BF16 compute, DRAM bandwidth and capacity, and aggregate bidirectional scale-up bandwidth. To reproduce the published trends, select only “Survey Figure 2” in the data set filter.</p>
 </section>
 
 <section id="scaling">
@@ -92,6 +92,7 @@
   journal = {arXiv preprint arXiv:2609.26829},
   year    = {2026}
 }</code></pre>
+  <p class="survey-repo">Scaling data and chart source: <a href="https://github.com/Yufeng98/AI-datacenter-survey">AI Datacenter Survey</a> (access required). <a href="https://github.com/Yufeng98/AI-datacenter">Public hardware reports</a>.</p>
 </section>
 
 <div class="muted">

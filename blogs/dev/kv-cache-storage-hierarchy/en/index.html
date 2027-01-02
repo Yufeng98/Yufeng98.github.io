@@ -51,10 +51,10 @@
   <main class="wrap">
     <article class="post-prose kv-post">
       <h1>Where Does the KV Cache Live?</h1>
-      <p class="post-meta">Published <time datetime="2026-12-14">December 14</time> · Updated <time datetime="2026-12-16">December 16, 2026</time> · AI Systems · <span aria-current="page">English</span> / <a href="../zh/" lang="zh-CN" hreflang="zh-CN">中文</a></p>
-      <p>During text generation, a Transformer caches the keys and values of earlier tokens so it can reuse them at each step. This <strong>key–value (KV) cache</strong> can occupy gigabytes for a single request. In <a href="#budget">Amazon Ergo</a>, the 16 global attention layers alone need 4 GiB at 131,072 tokens and 32 GiB at 1,048,576 tokens when the cache uses FP8.</p>
-      <p>Moving KV data from GPU memory to SSDs frees space for more requests. The performance cost depends on <strong>when the server knows which blocks to read</strong> and <strong>when the model needs them</strong>.</p>
-      <p>When a new request shares a prefix with an earlier one, <a href="#policy">DeepSeek’s DeepInfer</a> can identify the matching blocks as soon as the request arrives. A slow read can delay the first output token. <a href="#literature">MiniMax M4</a> also reads from SSDs during decoding, when the model selects blocks for each new token. Here a late read can stall an attention layer at every step.</p>
+      <p class="post-meta">Published <time datetime="2026-12-14">December 14</time> · Updated <time datetime="2026-12-30">December 30, 2026</time> · AI Systems · <span aria-current="page">English</span> / <a href="../zh/" lang="zh-CN" hreflang="zh-CN">中文</a></p>
+      <p>A Transformer reuses cached keys and values (KV) during decoding. Cache size depends on the positions retained per layer, KV head count, head dimension and storage precision. In <a href="#ref-ergo">Amazon Ergo</a>, the 16 global attention layers alone require 4 GiB at 131,072 tokens and 32 GiB at 1,048,576 tokens with FP8 KV.</p>
+      <p>Inference systems place KV data in SRAM, HBM, host DRAM and SSDs. Offloading KV frees device memory. A read can overlap computation if queueing and transfer fit between the time the block addresses become known and the time the attention layer needs the data.</p>
+      <p><a href="#ref-deepinfer">DeepInfer</a> identifies reusable prefix blocks at request arrival. Restoring them primarily affects time to first token. In <a href="#ref-mflash">MiniMax M4’s MFlashKV</a>, block selection takes place during decoding. A late read can delay an attention layer on every output step.</p>
 
       <nav class="post-contents" aria-label="On this page">
         <a href="#prefix">A reusable prefix</a>
@@ -67,18 +67,18 @@
         <a href="#references">References</a>
       </nav>
 
-      <h2 id="prefix">When can two requests share a prefix?</h2>
+      <h2 id="prefix">Conditions for prefix reuse</h2>
       <p>In a causal Transformer, a token’s representation depends only on that token and the tokens before it. Two prompts that begin with the same sequence of tokens therefore produce the same KV entries up to the point where they diverge, assuming the same model, adapter, positions and attention mask. The server can reuse this shared prefix and process only the new suffix. A change to the first token can invalidate the entire prefix.</p>
       <p>It helps to distinguish three lifetimes. <strong>Active state</strong> belongs to an ongoing request. <strong>Reusable state</strong> can survive the request and save prefill work on a later turn. <strong>Staging space</strong> holds data during a transfer and can be recycled immediately after the consumer finishes with it. The same host DRAM can play any of these roles.</p>
-      <p>Even a perfect token match leaves an architectural question. Can the model actually resume at that point? A full-attention layer needs the previous KV entries, a sliding-window layer needs a short suffix, and a recurrent layer needs a snapshot of its state. The <a href="../../sparse-attention/en/#systems">Kimi K3 example</a> shows why a 2,800-token match can turn into a 2,560-token hit. DeepSeek makes a different trade.</p>
+      <p>The reusable prefix ends where all layers can restore their state. A full-attention layer needs the previous KV entries, a sliding-window layer needs a short suffix, and a recurrent layer needs a snapshot of its state. The <a href="../../sparse-attention/en/#systems">Kimi K3 example</a> shows why a 2,800-token match can turn into a 2,560-token hit.</p>
 
-      <h2 id="policy">DeepSeek stores two kinds of history</h2>
+      <h2 id="policy">DeepInfer: global KV and sliding-window state</h2>
       <p><a href="#ref-deepinfer">DeepInfer</a> keeps the active request’s KV data in GPU high-bandwidth memory (HBM) during decode. It also writes newly generated KV entries to SSDs so later requests can reuse them. The writes serve future turns, while the current decode step reads from HBM.</p>
-      <h3>Global blocks can be reused almost anywhere</h3>
+      <h3>Cluster-wide reuse of global KV blocks</h3>
       <p>DeepSeek V4.1 Flash shares its global KV and index keys across layers. The <a href="../../sparse-attention/en/#traffic">format and layer counts</a> work out to 890 bytes per input token across the network. A 128-token block therefore contains about 111.25 KiB of logical global payload. With a million-token prefix (2<sup>20</sup>), the payload reaches 890 MiB. These numbers exclude allocation and filesystem overhead.</p>
       <p>DeepInfer puts the reusable blocks on a dedicated <a href="#ref-3fs">3FS</a> cluster with roughly 100 PiB of SSD capacity. Before routing the request, the DeepInfer entrypoint matches chained hashes against local cache metadata. Any prefill worker can then read the matching blocks, so a popular prefix need not funnel traffic to the one machine that first processed it.</p>
       <figure id="fig-kv-paths">
-        <div class="plot-title">Resuming a turn in DeepInfer</div>
+        <div class="plot-title">Prefix restoration in DeepInfer</div>
         <div class="route-label">Global KV and index keys · 128-token blocks</div>
         <div class="route">
           <span>3FS SSDs<small>Shared history</small></span><i>→</i>
@@ -95,21 +95,21 @@
       </figure>
       <p>The retention periods reveal something about the workload. DeepInfer reports three days for agents and seven for chat. A three-day interval can cover a weekend for a coding agent. Chat has a longer tail of frequently revisited prefixes. In their measurements, shortening chat retention to roughly three days costs 0.5–1% in cache hit rate.</p>
 
-      <h3 id="cases">The last 128 tokens are a special case</h3>
+      <h3 id="cases">Restoring the 128-token sliding window</h3>
       <p>The sliding window is small but changes at every step. Saving a window at every 128-token boundary would add a snapshot of more than a megabyte for every 111.25 KiB of global data. DeepInfer instead keeps one copy of an encoder snapshot in host memory. Its directory can locate a copy on another machine. The documented snapshot includes a 128-token window and six positions for speculative rollback.</p>
       <div class="equations"><span>20 layers × 134 positions × 528 B</span><span>= 1,415,040 B per snapshot</span></div>
       <p>Suppose a 10,000-token request matches all available global blocks. In the <a href="#ref-deepinfer">published lookup procedure</a>, the maximum eligible length is 10,000 − 134 = 9,866. Rounding down to a 128-token boundary gives 9,856. With a suitable encoder snapshot the server can use that hit. If the window is missing it backs up one block, to 9,728.</p>
-      <p>Why is backing up one block enough? In a stack of local layers, an exact reconstruction would need earlier context for the first replayed token, then still earlier context for that context. <a href="#ref-replay">Bounded replay</a> deliberately truncates local attention at the start of the replay segment. It regenerates the missing local state approximately while preserving the existing global KV. The decoder also replays the last window at each prefill, so its local state never needs a persistent snapshot.</p>
+      <p>In a stack of local layers, an exact reconstruction would need earlier context for the first replayed token, then still earlier context for that context. <a href="#ref-replay">Bounded replay</a> deliberately truncates local attention at the start of the replay segment. It regenerates the missing local state approximately while preserving the existing global KV. The decoder also replays the last window at each prefill, so its local state never needs a persistent snapshot.</p>
 
-      <h3>Can the server hide a prefix read?</h3>
+      <h3>Overlapping prefix reads with computation</h3>
       <p>The metadata lookup precedes routing. The bulk transfer has more freedom. A separate process fetches blocks into shared host memory, and the engine overlaps host-to-device copies with computation. If a worker needs 890 MiB and sustains 10 GiB/s end to end, the transfer alone takes about 87 ms. Doubling the SSDs buys nothing if that 10 GiB/s comes from a saturated network link.</p>
       <p>This is the motivation for <a href="#ref-dualpath">DualPath</a>, a separate DeepSeek systems paper. Disaggregating prefill and decode can leave the storage-facing network interfaces on decode machines idle while prefill machines queue for reads. DualPath can bring some blocks into the decode machines, then forward them to prefill over the compute fabric. The detour helps when spare bandwidth on those two links outweighs the extra hop.</p>
 
-      <h2 id="datacenters">Meta on GB300 turns a cache into a buffer</h2>
+      <h2 id="datacenters">Meta GB300: host DRAM as a staging buffer</h2>
       <p>On a <a href="#ref-gb300">GB300 NVL72</a> rack, aggregate GPU memory exceeds aggregate host memory. NVIDIA lists 20 TB of HBM across 72 GPUs and 17 TB of LPDDR5X across 36 Grace CPUs. Individual processes see the memory assigned to their devices, and weights and workspaces take up part of HBM.</p>
       <p>In <a href="#ref-summit">Lianmin Zheng’s SGLang Summit talk</a>, the conventional HiCache layout has GPU KV in L1, a host prefix cache in L2 and SSDs in L3. For the GB300 setup he describes at Meta, the team removes independent L2 retention. Host DRAM stays in the path as a staging buffer between GPU memory and SSDs.</p>
       <figure id="fig-prefix-refill">
-        <div class="plot-title">What survives after a transfer?</div>
+        <div class="plot-title">Retained copies and transfer paths</div>
         <div class="route-label">HiCache with a host prefix cache</div>
         <div class="route">
           <span>L1 · GPU<small>Can hit</small></span><i>↔</i>
@@ -126,7 +126,7 @@
       </figure>
       <p>The difference is observable. Evict a prefix from the GPU just after it was copied through the host. A retained host copy could answer the next request. With <a href="#ref-sglang"><code>buffer_only</code></a>, that request must find it in storage or recompute it. Host capacity now limits the transfers that can be in flight together. A smaller host tier could still be useful for a different workload if it captured enough additional hits.</p>
 
-      <h2 id="budget">What fits in 4 GB of Trainium3SR SRAM?</h2>
+      <h2 id="budget">Trainium3SR: SRAM capacity and KV footprint</h2>
       <p><a href="#ref-aws">Amazon</a> pairs Trainium3 for prefill with an SRAM-based Trainium3SR accelerator for decode. The much-discussed <strong>4 GB of SRAM per Trainium3SR package</strong> comes from <a href="#ref-semi">SemiAnalysis’s hardware reporting</a>. That figure describes total on-package SRAM. Weights, temporary data and KV compete for space, and the placement of a sequence across packages matters.</p>
       <p>For a concrete example, take the <a href="#ref-ergo">Amazon Ergo configuration published by AWS Labs</a>. Each layer has eight KV heads of dimension 128. At one byte per FP8 element, keys and values together cost 2 × 8 × 128 = 2,048 bytes per layer per position. Sixteen layers have global attention. The other 48 need only the last 512 positions.</p>
       <div class="equations"><span>KV bytes = 2,048 × [16<var>T</var> + 48 min(<var>T</var>, 512)]</span></div>
@@ -134,14 +134,14 @@
       <p>The asymmetry explains a design choice in the <a href="#ref-semi">reported execution modes</a>. UltraSpeed runs decode on Trainium3SR. In UltraEfficient mode the global-attention work stays on HBM-based Trainium3, while the SRAM accelerator handles windowed attention and mixture-of-experts computation. Three quarters of the attention layers have a working set that stops growing after token 512.</p>
       <p>The same report describes CXL-attached DDR5 on the decode sled. A prefill worker can push KV across the network into that pool before the SRAM accelerator finishes its current microbatch. The accelerator pulls the data when ready. An early arrival consumes DDR5 capacity and leaves the scarce SRAM free until the handoff.</p>
 
-      <h2 id="literature">MiniMax M4 reads SSDs during decode</h2>
-      <p>So far we have known the prefix before a worker starts processing the new turn. <a href="#ref-m4">MiniMax M4</a> poses a harder problem. In its MiniMax Sparse Attention 2 (MSA2) layers, the blocks needed for the next token depend on hidden states produced while generating that token. Waiting for the target layer to choose a block and <em>then</em> issuing a remote SSD read would put the round trip directly in the path of attention.</p>
+      <h2 id="literature">MiniMax M4: SSD reads during decoding</h2>
+      <p>In <a href="#ref-m4">MiniMax M4</a>’s MiniMax Sparse Attention 2 (MSA2) layers, the blocks needed for the next token depend on hidden states produced while generating that token. Waiting for the target layer to choose a block and then issuing a remote SSD read would put the round trip directly in the path of attention.</p>
       <p><a href="#ref-mflash">MFlashKV</a> changes three things together. The model decides earlier, a selected block fits one storage page, and the runtime asks for only the pages still missing after deduplication and cache lookup.</p>
 
-      <h3>Teach the model to choose early</h3>
+      <h3>Early block selection and indexer training</h3>
       <p>For a typical offloaded layer ℓ, the indexer takes the residual from layer ℓ − 2 just after attention and before its mixture-of-experts (MoE) computation. That gives the system the rest of layer ℓ − 2 and all of layer ℓ − 1. Crucially, the early selection <em>is</em> the selection the model will use. There is no second ranking at layer ℓ to discover a last-minute miss.</p>
       <figure id="lookahead">
-        <div class="plot-title">When can a read for layer ℓ begin?</div>
+        <div class="plot-title">Prefetch window for layer ℓ</div>
         <div class="schedule" role="img" aria-label="During the MoE of layer L minus two the indexer selects blocks. SSD reads overlap layer L minus one. The blocks must be ready for layer L attention.">
           <b>Layer ℓ − 2</b><b>Layer ℓ − 1</b><b>Layer ℓ</b>
           <span>Attn</span><span>MoE</span><span>Attn</span><span>MoE</span><span>Attn</span><span>MoE</span>
@@ -150,15 +150,15 @@
         <figcaption><b>Figure 3.</b> The early residual gives the indexer and storage engine about one and a half layers together. Selection uses part of that interval, leaving roughly one layer for I/O. The widths show order only. Adapted from the schedule in <a href="#ref-mflash">MFlashKV, Figure 8 and Equations 1–2</a>.</figcaption>
       </figure>
       <p>The first two layers have no such head start. They index from their own inputs and keep their KV in HBM. Layers 2–5 can fetch from SSD, but their indexers overlap the first four dense layers, which offer less opportunity to hide work. Prefill has a different schedule again. It loads the matching history into HBM up front and uses the same trained selector without per-layer storage reads.</p>
-      <p>It is tempting to feed the earlier residual into an existing indexer and call it a prefetcher. The authors tried this. Using that selection directly on an unadapted checkpoint reduced RULER-32K multi-key retrieval accuracy from 81.8% to 70.2%. Continued training lets the indexer learn which blocks the target attention will need from the information available earlier. The experiment is a useful warning about applying the schedule to another checkpoint.</p>
+      <p>Feeding an earlier residual to an unadapted indexer reduced RULER-32K multi-key retrieval accuracy from 81.8% to 70.2%. <a href="#ref-mflash">MFlashKV</a> uses continued training to predict the blocks needed by the target layer from an earlier hidden state.</p>
 
-      <h3>Make the unit of selection a storage page</h3>
+      <h3>Block and storage page alignment</h3>
       <p>All 128 main query heads share one stored 256-dimensional vector per token. Its first 64 channels carry the rotary component of the key. The remaining 192 channels also supply the value. In FP8, a block of 16 tokens therefore fits a page exactly.</p>
       <div class="equations"><span>16 tokens × 256 B/token = 4,096 B</span><span>128 selected blocks × 4 KiB = 512 KiB</span></div>
       <p>That second line is the logical selection of a single query in one layer. A hot selection can require zero SSD reads. Sink blocks at the start and local blocks near the end stay pinned. For the rest, a GPU-side planner looks in a shared HBM pool and reserves one slot per missing block. GPU kernels submit NVMe commands over RDMA and transfer completed pages from bounded staging slots into HBM. Host memory holds no independent cache of the history on this path.</p>
-      <p>What pays for the early search? Each index key has 128 coordinates. FP4 takes 64 bytes plus eight bytes of scales. A learned softmax pooling operation summarizes four neighbors, bringing the index to 18 bytes per original token per layer. At 2<sup>20</sup> tokens the index takes 18 MiB per layer in HBM, compared with 256 MiB for the complete main payload. Offloading the shared KV payload while retaining the original FP16 index would leave 256 MiB per layer in HBM for the index alone.</p>
+      <p>Each index key has 128 coordinates. FP4 takes 64 bytes plus eight bytes of scales. A learned softmax pooling operation summarizes four neighbors, bringing the index to 18 bytes per original token per layer. At 2<sup>20</sup> tokens the index takes 18 MiB per layer in HBM, compared with 256 MiB for the complete main payload. Offloading the shared KV payload while retaining the original FP16 index would leave 256 MiB per layer in HBM for the index alone.</p>
 
-      <h3>Count unique misses across the batch</h3>
+      <h3>Batch deduplication and cache misses</h3>
       <p>With speculative decoding, eight queries can nominate 8 × 128 = 1,024 blocks in one layer. In a replay of 1,533 production decode traces, those nominations collapse to an average of 294–311 distinct blocks per request and step, depending on context length. Roughly two thirds are selected again at the next step. The union of the selections is what the cache planner sees.</p>
       <p>Suppose each request selects 300 distinct blocks, of which 90% are resident. That leaves 30 page reads per request. With 32 requests sharing a rank, the storage path must deliver 960 pages, or 3.75 MiB, before the next attention operation. Try changing the hit rate or shortening the time available for reads.</p>
       <figure id="evaluation">
@@ -188,9 +188,9 @@
         </div>
         <figcaption><b>Figure 4.</b> A sizing exercise with 300 unique blocks per request and no sharing across requests. Blue represents HBM hits and amber represents misses. Required bandwidth is missing blocks × 4,096 bytes / available seconds. The rates apply to one rank during the fetch window. They exclude protocol overhead, writes and contention.</figcaption>
       </figure>
-      <p>At the default settings the average rate looks manageable until we express it as 1.92 million random reads per second. Even a pool capable of that rate can miss the deadline. The layer waits for its <em>last</em> required page. If many concurrent requests miss in the same layer, enough bandwidth averaged over a whole model pass is poor protection against that burst.</p>
+      <p>The default parameters require 1.92 million random reads per second. Each layer waits for the last missing page. When concurrent requests miss in the same layer, the last page can arrive outside the prefetch window even if the storage pool meets the average bandwidth requirement.</p>
 
-      <h2 id="measure">Why did the SSD configuration serve more tokens?</h2>
+      <h2 id="measure">MFlashKV throughput at fixed concurrency and latency limits</h2>
       <p>The <a href="#ref-results">MFlashKV evaluation</a> replays 429 DeepSWE sessions in closed loop with simulated speculative acceptance, 16 decode attention ranks and 32 SSDs across four nodes. Of the 114.4K input tokens in an average request, 113.8K come from previous turns. This high degree of reuse matters when interpreting the two throughput comparisons in Figure 13 and Table 3.</p>
       <p><strong>At the same concurrency</strong> of 768 sessions, the active KV fits in HBM. The all-HBM system delivers 38.8K output tokens/s. MFlashKV delivers 38.5K, spending 1.7% of decode time waiting for reads. This comparison measures how closely the storage path approaches the resident baseline.</p>
       <p><strong>At a median time per output token of at most 25 ms</strong>, the highest observed throughputs across the load sweep are 38.8K tokens/s for HBM, 42.9K for the DRAM variant and 53.8K for MFlashKV with SSDs. The last point runs 1,920 sessions. The extra capacity admits more concurrent work, so the GPU can process larger batches. No single SSD read has to beat an HBM load for this result to hold.</p>
