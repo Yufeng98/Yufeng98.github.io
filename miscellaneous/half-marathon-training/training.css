@@ -1,0 +1,78 @@
+.training {
+  margin-top: 2.25rem;
+  font: 1rem/1.55 var(--sans);
+  font-variant-numeric: tabular-nums;
+  --distance: #185fa3;
+  --pace: #087465;
+  --race: #a45105;
+}
+.training-head, .training-period, .training-options, .metric {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+}
+.training-head, .training-options, .metric { justify-content: space-between; }
+.training-head h2 { margin: 0; }
+.training button {
+  cursor: pointer;
+  color: var(--ink-2);
+  background: white;
+  font: inherit;
+  border: 1px solid var(--chip-border);
+  border-radius: 5px;
+}
+.training button:disabled { cursor: default; color: #abb3bd; }
+.training button:enabled:hover { background: var(--chip-bg); }
+.interval { display: flex; }
+.interval button { padding: .3rem .9rem; font-size: .92rem; }
+.interval button:first-child { border-radius: 6px 0 0 6px; }
+.interval button:last-child { border-radius: 0 6px 6px 0; }
+.interval button[aria-pressed=true] {
+  background: var(--link);
+  color: white;
+  border-color: var(--link);
+}
+.training-summary, .training-options {
+  font-size: .91rem;
+  color: var(--muted);
+}
+.training-summary { margin: .4rem 0 1rem; }
+.training-period {
+  padding: .55rem .7rem;
+  background: #f3f6fa;
+  border-radius: 6px;
+}
+.training-period button { width: 2rem; height: 2rem; font-size: 1.35rem; line-height: 1; }
+.period-label { text-align: center; min-width: 9em; }
+.race-key { margin-left: auto; color: var(--ink-2); font-size: .9rem; }
+.race-key span:first-child { color: var(--race); }
+.training-plots { cursor: crosshair; touch-action: pan-y; }
+.training-plots:focus-visible { outline: 2px solid var(--link); outline-offset: 4px; }
+.metric { font-weight: 600; margin-top: 1rem; }
+.metric strong { font-size: 1.1rem; }
+.distance { color: var(--distance); }
+.pace { color: var(--pace); }
+.training svg {
+  display: block;
+  width: 100%;
+  height: 12.5rem;
+  overflow: visible;
+}
+.training svg text { fill: var(--muted); font: 12px var(--sans); }
+.training .grid { stroke: var(--rule); }
+.training .guide { stroke: #697e8e; stroke-dasharray: 3 3; }
+.training .trend { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.training .point { fill: currentColor; }
+.training .marker { fill: #ffbf46; stroke: #8e4b08; stroke-width: 1.2; }
+.training .selected { fill: white; stroke: currentColor; stroke-width: 2.5; }
+.training-options { flex-wrap: wrap; margin-top: .3rem; }
+.training-options label { cursor: pointer; }
+.training-options input { accent-color: var(--pace); vertical-align: middle; }
+.race-detail:not(:empty) { color: var(--race); margin-top: .75rem; font-size: .94rem; }
+@media (max-width: 480px) {
+  .training-period { padding: .45rem; gap: .3rem; flex-wrap: wrap; }
+  .period-label { font-size: .9rem; min-width: auto; }
+  .race-key { font-size: .8rem; }
+  .training svg { height: 11.5rem; }
+  .training .trend { stroke-width: 1.55; }
+}

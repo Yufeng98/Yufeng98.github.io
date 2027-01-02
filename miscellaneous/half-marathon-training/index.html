@@ -14,6 +14,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" type="text/css" href="../../stylesheet.css?v=20261228-compact" />
   <link rel="canonical" href="https://yufeng98.github.io/miscellaneous/half-marathon-training/">
+  <link rel="stylesheet" href="training.css">
+  <script type="module" src="training.js"></script>
 
   <link rel="icon" type="image/x-icon" sizes="16x16 32x32" href="/images/meta.ico">
   <link rel="apple-touch-icon" sizes="160x160" href="/images/meta-touch.png">
@@ -128,6 +130,34 @@
           </tr>
         </tbody>
       </table>
+
+      <section class="training" aria-labelledby="training" hidden>
+        <div class="training-head">
+          <h2 id="training">训练记录</h2>
+          <div class="interval" role="group" aria-label="统计周期">
+            <button type="button" data-period="week" aria-pressed="true">按周</button>
+            <button type="button" data-period="month" aria-pressed="false">按月</button>
+          </div>
+        </div>
+        <p class="training-summary"></p>
+        <div class="training-period">
+          <button type="button" data-step="-1" aria-label="上一期">‹</button>
+          <strong class="period-label"></strong>
+          <button type="button" data-step="1" aria-label="下一期">›</button>
+          <span class="race-key"><span aria-hidden="true">★</span> <span class="race-unit">比赛周</span></span>
+        </div>
+        <div class="training-plots" role="slider" tabindex="0" aria-label="查看跑量与平均配速" aria-valuemin="1" aria-describedby="training-help">
+          <div class="metric distance"><span>跑量</span><strong></strong></div>
+          <svg class="distance" aria-hidden="true"></svg>
+          <div class="metric pace"><span>平均配速</span><strong></strong></div>
+          <svg class="pace" aria-hidden="true"></svg>
+        </div>
+        <div class="training-options">
+          <span id="training-help">点按曲线或用左右方向键查看各期数据。</span>
+          <label><input type="checkbox"> 放大配速区间（5:00–10:00）</label>
+        </div>
+        <div class="race-detail"></div>
+      </section>
     </article>
   </main>
 
